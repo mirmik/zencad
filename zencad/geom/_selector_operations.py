@@ -166,7 +166,7 @@ def _properties(shape: ResolvedShape) -> GProp_GProps:
     return properties
 
 
-def _center(shape: ResolvedShape) -> tuple[float, float, float]:
+def topology_center(shape: ResolvedShape) -> tuple[float, float, float]:
     if shape.Shape().ShapeType() == TopAbs_VERTEX:
         point = vertex_point(as_vertex(shape.Shape()))
     elif shape.Shape().ShapeType() == TopAbs_COMPOUND:
@@ -194,7 +194,7 @@ def _center(shape: ResolvedShape) -> tuple[float, float, float]:
 
 def center_key(shape: ResolvedShape) -> tuple[float, float, float]:
     """Lexicographic center key in model units, ignoring sub-nanounit noise."""
-    x, y, z = _center(shape)
+    x, y, z = topology_center(shape)
     return (round(x, 9), round(y, 9), round(z, 9))
 
 
@@ -218,7 +218,7 @@ def filter_position(
             sum(
                 (value - base) * axis
                 for value, base, axis in zip(
-                    _center(shape),
+                    topology_center(shape),
                     (origin.x, origin.y, origin.z),
                     unit,
                 )
@@ -238,7 +238,7 @@ def sort_axis(
         sorted(
             sequence,
             key=lambda shape: (
-                sum(value * axis for value, axis in zip(_center(shape), unit)),
+                sum(value * axis for value, axis in zip(topology_center(shape), unit)),
                 center_key(shape),
             ),
             reverse=reverse,

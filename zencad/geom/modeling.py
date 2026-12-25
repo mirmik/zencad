@@ -611,6 +611,7 @@ def near_vertex(shape: Shape, point: Point3, /) -> Vertex:
     result=EDGE_SPEC,
     returns=Edge,
     operation_id="zencad.geom.shape.near_edge",
+    cacheable=False,
     operation_version="1",
 )
 def near_edge(shape: Shape, point: Point3, /) -> Edge:
@@ -622,6 +623,7 @@ def near_edge(shape: Shape, point: Point3, /) -> Edge:
     result=WIRE_SPEC,
     returns=Wire,
     operation_id="zencad.geom.shape.near_wire",
+    cacheable=False,
     operation_version="1",
 )
 def near_wire(shape: Shape, point: Point3, /) -> Wire:
@@ -633,6 +635,7 @@ def near_wire(shape: Shape, point: Point3, /) -> Wire:
     result=FACE_SPEC,
     returns=Face,
     operation_id="zencad.geom.shape.near_face",
+    cacheable=False,
     operation_version="1",
 )
 def near_face(shape: Shape, point: Point3, /) -> Face:
@@ -644,6 +647,7 @@ def near_face(shape: Shape, point: Point3, /) -> Face:
     result=SHELL_SPEC,
     returns=Shell,
     operation_id="zencad.geom.shape.near_shell",
+    cacheable=False,
     operation_version="1",
 )
 def near_shell(shape: Shape, point: Point3, /) -> Shell:
@@ -655,6 +659,7 @@ def near_shell(shape: Shape, point: Point3, /) -> Shell:
     result=SOLID_SPEC,
     returns=Solid,
     operation_id="zencad.geom.shape.near_solid",
+    cacheable=False,
     operation_version="1",
 )
 def near_solid(shape: Shape, point: Point3, /) -> Solid:
@@ -666,6 +671,7 @@ def near_solid(shape: Shape, point: Point3, /) -> Solid:
     result=COMPSOLID_SPEC,
     returns=CompSolid,
     operation_id="zencad.geom.shape.near_compsolid",
+    cacheable=False,
     operation_version="1",
 )
 def near_compsolid(shape: Shape, point: Point3, /) -> CompSolid:
@@ -677,6 +683,7 @@ def near_compsolid(shape: Shape, point: Point3, /) -> CompSolid:
     result=COMPOUND_SPEC,
     returns=Compound,
     operation_id="zencad.geom.shape.near_compound",
+    cacheable=False,
     operation_version="1",
 )
 def near_compound(shape: Shape, point: Point3, /) -> Compound:

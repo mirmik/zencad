@@ -78,6 +78,46 @@ def _direct_child_count(shape: TopoDS_Compound) -> int:
 
 
 class TypedTopologyQueriesTest(unittest.TestCase):
+    def test_center_uses_the_dimension_of_the_selected_shape(self):
+        for mode in (EvaluationMode.DEFERRED, EvaluationMode.IMMEDIATE):
+            with self.subTest(mode=mode):
+                context = typed.Context(mode=mode, cache=False)
+                edge = context.call(typed.segment, (1, 2, 3), (3, 4, 5))
+                wire = context.call(typed.rectangle, 2, 4, wire=True).up(10)
+                vertex = edge.vertices()[0]
+                self.assertEqual(vertex.center().value(), vertex.point().value())
+                for shape, expected in ((edge, (2, 3, 4)), (wire, (1, 2, 10))):
+                    for actual, target in zip(shape.center().value(), expected):
+                        self.assertAlmostEqual(actual, target)
+
+    def test_cached_body_keeps_selected_edges_and_faces_for_modeling(self):
+        def selections(body):
+            point = body.context.call(typed.point3, 0, 0, 5)
+            return (
+                body.edges().filter_by(typed.Axis.Z)[0],
+                body.near_edge(point),
+                body.faces().normal_to(typed.Axis.X)[0],
+                body.near_face(body.context.call(typed.point3, 10, 5, 5)),
+            )
+
+        for mode in (EvaluationMode.DEFERRED, EvaluationMode.IMMEDIATE):
+            with self.subTest(mode=mode):
+                store = MemoryCacheStore()
+                first = typed.Context(mode=mode, cache_store=store)
+                for part in selections(first.call(typed.box, 10)):
+                    part.native()
+
+                second = typed.Context(mode=mode, cache_store=store)
+                body = second.call(typed.box, 10)
+                edge, nearest_edge, face, nearest_face = selections(body)
+                for result in (
+                    body.fillet(1, [edge]),
+                    body.chamfer(1, [nearest_edge]),
+                    typed.draft(body, face, 0.05),
+                    typed.draft(body, nearest_face, 0.05),
+                ):
+                    self.assertTrue(0 < float(result.mass()) < 1000)
+
     def test_all_queries_have_exact_items_across_policy_matrix(self):
         observed = set()
 

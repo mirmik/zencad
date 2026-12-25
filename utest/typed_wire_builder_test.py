@@ -8,6 +8,38 @@ from zencad import geom as typed
 
 
 class TypedWireBuilderTest(unittest.TestCase):
+    def test_disconnected_middle_edge_is_not_silently_discarded(self):
+        context = typed.Context.deferred(cache=False)
+        parts = [
+            context.call(typed.segment, (a, 0), (b, 0))
+            for a, b in ((0, 1), (12, 11), (1, 2))
+        ]
+        with self.assertRaisesRegex(ValueError, "part 2"):
+            typed.make_wire(parts).native()
+
+    def test_close_checks_deferred_endpoints_without_eager_evaluation(self):
+        for approx in (False, True):
+            events = []
+            context = typed.Context.deferred(cache=False, progress_hooks=(events.append,))
+            mass = context.call(typed.box, 2).mass()
+            for x, count in ((mass - mass, 3), (mass / 8 - 1, 3), (mass / 8, 4)):
+                with self.subTest(approx=approx, count=count):
+                    events.clear()
+                    builder = typed.WireBuilder(context=context).l(4, 0).l(4, 3).l(x, 0)
+                    wire = builder.close(approx, approx).close().build()
+                    self.assertEqual(events, [])
+                    self.assertTrue(wire.is_closed())
+                    self.assertTrue(wire.is_valid())
+                    self.assertEqual(len(wire.edges()), count)
+                    self.assertEqual(len(builder.edges), count)
+                    self.assertEqual(len(builder.restart((0, 0)).l(1, 0).build().edges()), 1)
+
+    def test_close_after_explicit_return_to_start_skips_zero_length_edge(self):
+        builder = typed.WireBuilder().l(4, 0).l(4, 3).l(0, 0)
+        wire = builder.close().close().build()
+        self.assertTrue(wire.is_closed())
+        self.assertEqual(len(wire.edges()), 3)
+
     def test_fluent_builder_is_policy_independent(self):
         observed_types = set()
 

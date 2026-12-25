@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from typing import cast
 
 from zencad.operation import operation
+from zencad.occ_compat import confusion
 
 from . import _curve_operations as curve_ops
 from . import _operations as topology_ops
@@ -219,7 +220,7 @@ def circle_arc(p1: Point3Input, p2: Point3Input, p3: Point3Input, /) -> Edge:
     result=EDGE_SPEC,
     returns=Edge,
     operation_id="zencad.geom.svg_elliptic_arc",
-    operation_version="1",
+    operation_version="2",
 )
 def _svg_elliptic_arc(
     start: Point3,
@@ -250,11 +251,32 @@ def _svg_elliptic_arc(
     result=WIRE_SPEC,
     returns=Wire,
     operation_id="zencad.geom.make_wire",
-    operation_version="1",
+    operation_version="2",
 )
 def make_wire(*shapes: Edge | Wire | Sequence[Edge | Wire]) -> Wire:
     parts = _require_wire_parts(shapes, "make_wire")
     return Wire(topology_ops.make_wire(tuple(part._legacy() for part in parts)))
+
+
+@operation(
+    result=WIRE_SPEC,
+    returns=Wire,
+    operation_id="zencad.geom.close_wire",
+    operation_version="1",
+)
+def _close_wire(
+    wire: Wire, current: Point3, start: Point3, tangents: tuple[Vector3, Vector3] | None
+) -> Wire:
+    """Choose whether to add the closing edge once both endpoints are known."""
+    if current.distance(start).value() <= confusion():
+        return wire
+    points = current._resolved(), start._resolved()
+    if tangents is None:
+        edge = topology_ops.segment(*points)
+    else:
+        curve = curve_ops.interpolate(points, tuple(t._resolved() for t in tangents), False)
+        edge = topology_ops.curve_edge(curve, None)
+    return Wire(topology_ops.make_wire((wire._legacy(), edge)))
 
 
 @operation(

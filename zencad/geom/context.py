@@ -154,6 +154,7 @@ class Context:
         result: ResultSpec[ResolvedT],
         args: tuple[object, ...],
         operation_id: str,
+        operation_version: str = "1",
     ) -> State[ResolvedT]:
         """Fold resolved value operands; otherwise retain an expression."""
 
@@ -164,7 +165,7 @@ class Context:
             result=result,
             args=args,
             operation_id=operation_id,
-            operation_version="1",
+            operation_version=operation_version,
         )
         if self.mode is EvaluationMode.IMMEDIATE:
             return self._evaluator.evaluate(expression)

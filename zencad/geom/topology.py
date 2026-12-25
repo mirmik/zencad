@@ -1017,6 +1017,7 @@ class Shape(Handle[ResolvedShape]):
             result=POINT3_SPEC,
             args=(self._state,),
             operation_id="zencad.geom.shape.center",
+            operation_version="2",
         )
         return Point3._from_state(self.context, state)
 
@@ -1279,6 +1280,9 @@ class ShapeList(Generic[ShapeHandleT]):
         expression = self._context._expression(
             operation,
             result=self._item_spec,
+            # Separately deserialized subshapes lose their OCCT identity in
+            # the parent. Only vertices are used as coordinates by modeling.
+            cacheable=self._item_type is Vertex,
             args=(self._state, *args),
             operation_id=operation_id,
             operation_version="2",

@@ -84,7 +84,7 @@ from ._surface_operations import (
     surface_to_ocp,
 )
 from ._value_operations import Point3Value, Vector3Value
-from ._selector_operations import center_key
+from ._selector_operations import center_key, topology_center
 
 
 def _point(value: Point3Value) -> gp_Pnt:
@@ -710,18 +710,19 @@ def svg_elliptic_arc(
         major_radius, minor_radius = radius_y, radius_x
         major_angle += math.pi / 2
         start_parameter -= math.pi / 2
-    ellipse = Geom_Ellipse(
-        gp_Ax2(
-            gp_Pnt(center_x, center_y, start.z),
-            gp_Dir(0, 0, 1),
-            gp_Dir(math.cos(major_angle), math.sin(major_angle), 0),
-        ),
-        major_radius,
-        minor_radius,
+    axes = gp_Ax2(
+        gp_Pnt(center_x, center_y, start.z),
+        gp_Dir(0, 0, 1),
+        gp_Dir(math.cos(major_angle), math.sin(major_angle), 0),
+    )
+    curve = (
+        Geom_Circle(axes, major_radius)
+        if major_radius == minor_radius
+        else Geom_Ellipse(axes, major_radius, minor_radius)
     )
     end_parameter = start_parameter + delta
     lower, upper = sorted((start_parameter, end_parameter))
-    builder = BRepBuilderAPI_MakeEdge(ellipse, lower, upper)
+    builder = BRepBuilderAPI_MakeEdge(curve, lower, upper)
     if not builder.IsDone():
         raise ValueError("SVG elliptical arc construction failed")
     edge = builder.Edge()
@@ -734,7 +735,7 @@ def make_wire(shapes: tuple[ResolvedShape, ...]) -> ResolvedShape:
     if not shapes:
         raise ValueError("make_wire requires at least one Edge or Wire")
     builder = BRepBuilderAPI_MakeWire()
-    for shape in shapes:
+    for index, shape in enumerate(shapes, 1):
         native = shape.Shape()
         if native.ShapeType() == TopAbs_EDGE:
             builder.Add(as_edge(native))
@@ -742,8 +743,9 @@ def make_wire(shapes: tuple[ResolvedShape, ...]) -> ResolvedShape:
             builder.Add(as_wire(native))
         else:
             raise TypeError("make_wire accepts only Edge or Wire")
-    if not builder.IsDone():
-        raise ValueError("wire construction failed")
+        # A later successful Add can clear an earlier disconnected-wire error.
+        if not builder.IsDone():
+            raise ValueError(f"wire construction failed at part {index}: {builder.Error()}")
     return ResolvedShape(builder.Wire())
 
 
@@ -1310,8 +1312,7 @@ def mass(shape: ResolvedShape) -> float:
 
 
 def center(shape: ResolvedShape) -> Point3Value:
-    value = shape.center()
-    return Point3Value(float(value.x), float(value.y), float(value.z))
+    return Point3Value(*topology_center(shape))
 
 
 def surface_mass(shape: ResolvedShape) -> float:

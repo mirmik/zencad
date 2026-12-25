@@ -5,6 +5,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import cast, overload
 
+from evalcache import Expression
+
+from zencad.occ_compat import confusion
 from zencad.operation import resolve_context, using_context
 
 from . import curve_constructors as curve_api
@@ -36,11 +39,23 @@ class WireBuilder:
         if not isinstance(defrel, bool):
             raise TypeError("WireBuilder defrel must be bool")
         self.context = context
-        self.edges: list[Edge] = []
+        self._closed: Wire | None = None
+        self._edges: list[Edge] = []
         self.current = self._point(start)
         self.start = self.current
         self.default_rel = defrel
         self._at_start = True
+
+    @property
+    def edges(self) -> list[Edge]:
+        if self._closed is None:
+            return self._edges
+        return [*self._closed.edges(), *self._edges]
+
+    def _boundary_edge(self, index: int) -> Edge:
+        if self._closed is not None and (index == 0 or not self._edges):
+            return self._closed.edges()[index]
+        return self._edges[index]
 
     def _point(self, value: PointInput) -> Point3:
         if isinstance(value, Point3):
@@ -102,7 +117,8 @@ class WireBuilder:
         z: ScalarInput | None = None,
     ) -> WireBuilder:
         value = self.collect_point(pnt, y, z)
-        self.edges = []
+        self._closed = None
+        self._edges = []
         self.current = self._point(cast(PointInput, value))
         self.start = self.current
         self._at_start = True
@@ -134,7 +150,7 @@ class WireBuilder:
     ) -> WireBuilder:
         value = self.collect_point(pnt, y, z)
         target = self.prepare((cast(PointInput, value),), rel)[0]
-        self.edges.append(curve_api.segment(self.current, target))
+        self._edges.append(curve_api.segment(self.current, target))
         self.current = target
         self._at_start = target is self.start
         return self
@@ -149,7 +165,7 @@ class WireBuilder:
         rel: bool | None = None,
     ) -> WireBuilder:
         middle, target = self.prepare((a, b), rel)
-        self.edges.append(curve_api.circle_arc(self.current, middle, target))
+        self._edges.append(curve_api.circle_arc(self.current, middle, target))
         self.current = target
         self._at_start = target is self.start
         return self
@@ -168,7 +184,7 @@ class WireBuilder:
             )
         first = curve.lower_distance_parameter(self.current)
         last = first + angle
-        self.edges.append(curve.edge((first, last)))
+        self._edges.append(curve.edge((first, last)))
         self.current = curve.point(last)
         self._at_start = False
         return self
@@ -191,7 +207,7 @@ class WireBuilder:
             )
         first = curve.lower_distance_parameter(self.current)
         last = first + angle
-        self.edges.append(curve.edge((first, last)))
+        self._edges.append(curve.edge((first, last)))
         self.current = curve.point(last)
         self._at_start = False
         return self
@@ -218,12 +234,13 @@ class WireBuilder:
                 None if tangent is None else self._vector(tangent) for tangent in tangs
             ]
         if approx:
-            if not self.edges:
+            if not self._edges and self._closed is None:
                 raise ValueError("WireBuilder approximate interpolation needs an edge")
-            current_tangent = self.edges[-1].d1(self.edges[-1].range().upper)
+            last = self._boundary_edge(-1)
+            current_tangent = last.d1(last.range().upper)
         else:
             current_tangent = self._vector(curtang)
-        self.edges.append(
+        self._edges.append(
             curve_api.interpolate(
                 (self.current, *points),
                 (current_tangent, *resolved_tangents),
@@ -238,27 +255,30 @@ class WireBuilder:
             raise TypeError("WireBuilder close approximation flags must be bool")
         if self._at_start:
             return self
-        if not self.edges:
+        if not self._edges:
             raise ValueError("WireBuilder cannot close without edges")
-        if not approx_a and not approx_b:
-            self.edges.append(curve_api.segment(self.current, self.start))
+        # Literal points fold without evaluating the graph. They can coincide
+        # even when the caller supplied a fresh tuple for the last endpoint.
+        gap = self.current.distance(self.start)
+        if not isinstance(gap._state, Expression) and gap.value() <= confusion():
+            self.current = self.start
+            self._at_start = True
+            return self
+        tangents = None
+        if approx_a or approx_b:
+            last, first = self._boundary_edge(-1), self._boundary_edge(0)
+            tangents = (
+                last.d1(last.range().upper) if approx_a else self._vector(()),
+                first.d1(first.range().lower) if approx_b else self._vector(()),
+            )
+        if isinstance(gap._state, Expression):
+            # Keep the conditional closing edge inside the deferred graph.
+            self._closed = curve_api._close_wire(self.build(), self.current, self.start, tangents)
+            self._edges = []
+        elif tangents is None:
+            self._edges.append(curve_api.segment(self.current, self.start))
         else:
-            tangent_a = (
-                self.edges[-1].d1(self.edges[-1].range().upper)
-                if approx_a
-                else self._vector(())
-            )
-            tangent_b = (
-                self.edges[0].d1(self.edges[0].range().lower)
-                if approx_b
-                else self._vector(())
-            )
-            self.edges.append(
-                curve_api.interpolate(
-                    (self.current, self.start),
-                    (tangent_a, tangent_b),
-                )
-            )
+            self._edges.append(curve_api.interpolate((self.current, self.start), tangents))
         self.current = self.start
         self._at_start = True
         return self
@@ -275,7 +295,7 @@ class WireBuilder:
     ) -> WireBuilder:
         with using_context(self.context):
             target = point3(x, y, 0)
-        self.edges.append(
+        self._edges.append(
             curve_api._svg_elliptic_arc(
                 self.current,
                 target,
@@ -322,9 +342,13 @@ class WireBuilder:
         return self.svg_circle_arc(radius, 0, large, sweep, x, y)
 
     def build(self) -> Wire:
-        if not self.edges:
+        if self._closed is not None:
+            if not self._edges:
+                return self._closed
+            return curve_api.make_wire(self._closed, *self._edges)
+        if not self._edges:
             raise ValueError("WireBuilder has no edges")
-        return curve_api.make_wire(self.edges)
+        return curve_api.make_wire(self._edges)
 
     def doit(self) -> Wire:
         return self.build()

@@ -492,10 +492,11 @@ In immediate mode, query and item expressions evaluate when constructed, as
 required by that policy. The tuple expression is deliberately
 `cacheable=False`: persisting an intermediate collection of OCP values would
 require a separate collection format without improving the normal indexed
-path. Each indexed item expression is independently cacheable and uses the
-precise topology handle's validated BREP serializer. A cache hit for an item
-can therefore restore that item without recomputing or persisting the query
-tuple.
+path. Indexed vertices can use the validated BREP serializer because modeling
+operations use their coordinates. Other selected subshapes, including those
+returned by nearest-topology queries, must retain OCCT identity within the
+parent. They are selected from the current body rather than deserialized
+independently. The body and final modeling results remain cacheable.
 
 #1995 extends that collection with graph-preserving geometry, direction, and
 position filters; stable axis and distance sorting; geometry grouping; and
