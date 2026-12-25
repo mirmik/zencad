@@ -46,7 +46,9 @@ def main():
         assert report['status'] == 'ok'
         assert report['scene']['object_count'] == 1
         assert abs(report['objects'][0]['geometry']['volume'] - 1000) < 1e-6
-        run('check', str(model), '--valid')
+        checked = json.loads(run('check', str(model), '--valid', '--json'))
+        assert checked['status'] == 'passed'
+        assert checked['script']['path'] == report['script']['path'] == str(model.resolve())
 
         dependencies = root / 'dependencies.py'
         dependencies.write_text('''import sys

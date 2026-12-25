@@ -73,6 +73,17 @@ show()
         second = run(root, model, "--json")
         assert second.stdout == first.stdout
 
+        unicode_model = root / "моя модель.py"
+        unicode_model.write_text(
+            'from zencad import box, display, show\n'
+            'display(box(2), name="куб 🔧")\nshow()\n',
+            encoding="utf-8",
+        )
+        ansi = run(root, unicode_model, "--json", io_encoding="cp1252")
+        restored = json.loads(ansi.stdout)
+        assert restored["script"]["path"] == str(unicode_model.resolve())
+        assert restored["objects"][0]["name"] == "куб 🔧"
+
         destination = root / "reports" / "model.json"
         written = run(root, model, "--output", destination)
         assert written.stdout == ""

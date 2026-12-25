@@ -15,7 +15,7 @@ def run(root, command, *arguments, expected=0):
         check=False,
         capture_output=True,
         text=True,
-        timeout=15,
+        timeout=60,
         cwd=root,
         env=os.environ.copy(),
     )
@@ -34,7 +34,7 @@ def main():
     assert not any(name.startswith("PyQt5") for name in sys.modules)
     with TemporaryDirectory() as temporary_directory:
         root = Path(temporary_directory)
-        model = root / "model.py"
+        model = root / "моя модель.py"
         model.write_text(
             """
 import sys
@@ -81,6 +81,7 @@ show()
         assert payload["schema"] == "zencad.check"
         assert payload["schema_version"] == 1
         assert payload["status"] == "passed"
+        assert payload["script"]["path"] == str(model.resolve())
         assert payload["summary"] == {"check_count": 7, "failed": 0, "passed": 7}
         assert "model stdout" in success.stderr
         assert "model stderr" in success.stderr

@@ -13,9 +13,9 @@ from evalcache import EvaluationMode
 from zencad.inspect import (
     GeometryInspectionError,
     InspectionReport,
+    _emit_cli_report,
     _json_text,
     _plain,
-    _write_report,
     inspect_script,
 )
 from zencad.runtime.script_evaluator import (
@@ -594,16 +594,6 @@ def check_error_report(
         "script": {"path": str(Path(script_path).expanduser().resolve())},
         "error": error,
     }
-
-
-def _emit_cli_report(arguments, payload, *, human=None, error=False):
-    text = _json_text(payload)
-    if arguments.output:
-        _write_report(arguments.output, text)
-    if arguments.json:
-        sys.stdout.write(text)
-    elif not arguments.output and human:
-        print(human, file=sys.stderr if error else sys.stdout)
 
 
 def check_cli(argv=None):

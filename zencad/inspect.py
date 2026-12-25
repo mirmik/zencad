@@ -99,12 +99,12 @@ def _plain(value):
     return value
 
 
-def _json_text(value, *, indent=2):
+def _json_text(value, *, indent=2, ensure_ascii=False):
     return (
         json.dumps(
             value,
             allow_nan=False,
-            ensure_ascii=False,
+            ensure_ascii=ensure_ascii,
             indent=indent,
             sort_keys=True,
         )
@@ -615,12 +615,19 @@ def _argument_parser():
     return parser
 
 
+def _write_json_stdout(payload):
+    # Redirected Windows output can use an ANSI code page. JSON escapes
+    # preserve paths and object names, including non-BMP characters.
+    encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
+    escape = encoding.lower() not in ("utf-8", "utf8")
+    sys.stdout.write(_json_text(payload, ensure_ascii=escape))
+
+
 def _emit_cli_report(arguments, payload, *, human=None, error=False):
-    text = _json_text(payload)
     if arguments.output:
-        _write_report(arguments.output, text)
+        _write_report(arguments.output, _json_text(payload))
     if arguments.json:
-        sys.stdout.write(text)
+        _write_json_stdout(payload)
     elif not arguments.output and human:
         print(human, file=sys.stderr if error else sys.stdout)
 
@@ -720,7 +727,7 @@ def inspect_cli(argv=None):
             if arguments.tree:
                 _print_graph_tree(graph)
             elif arguments.json:
-                sys.stdout.write(_json_text(report.to_dict()))
+                _write_json_stdout(report.to_dict())
             elif not arguments.output:
                 print(_human_report(report))
         except OSError as exception:
