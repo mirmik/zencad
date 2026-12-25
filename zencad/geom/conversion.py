@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from functools import wraps
 import math
 from os import PathLike
 from pathlib import Path
-from typing import BinaryIO
+from typing import BinaryIO, ParamSpec, TypeVar
 
 import evalcache
 from OCP.TopoDS import TopoDS_Shape
@@ -32,16 +33,33 @@ def _require_shape(value: object, name: str) -> Shape:
     return value
 
 
-def to_brep(shape: Shape, path: str | PathLike[str], /) -> None:
+_P = ParamSpec("_P")
+_T = TypeVar("_T")
+
+
+def _accept_model_keyword(function: Callable[_P, _T]) -> Callable[_P, _T]:
+    """Accept the 1.x model keyword alongside the 2.x shape spelling."""
+    @wraps(function)
+    def wrapped(*args: _P.args, **kwargs: _P.kwargs) -> _T:
+        if "model" in kwargs:
+            if "shape" in kwargs:
+                raise TypeError("model and shape cannot both be provided")
+            kwargs["shape"] = kwargs.pop("model")
+        return function(*args, **kwargs)
+
+    return wrapped
+
+
+def to_brep(model: Shape, path: str | PathLike[str]) -> None:
     """Materialize and write a typed Shape at an explicit file boundary."""
 
-    _require_shape(shape, "to_brep")
+    _require_shape(model, "to_brep")
     resolved_path = str(Path(path).expanduser())
-    if not write_brep(shape.native(), resolved_path):
+    if not write_brep(model.native(), resolved_path):
         raise OSError(f"Failed to write BREP file: {resolved_path}")
 
 
-def from_brep(path: str | PathLike[str], /) -> Shape:
+def from_brep(path: str | PathLike[str]) -> Shape:
     """Read a BREP snapshot into the selected typed context."""
 
     resolved_path = str(Path(path).expanduser())
@@ -135,6 +153,7 @@ def export_3mf(
     )
 
 
+@_accept_model_keyword
 def to_svg_string(
     shape: Shape,
     color: object = (0, 0, 0),
@@ -152,6 +171,7 @@ def to_svg_string(
     )
 
 
+@_accept_model_keyword
 def to_svg(
     shape: Shape,
     path: str | PathLike[str],
@@ -164,16 +184,16 @@ def to_svg(
     )
 
 
-def from_svg_string(value: str, /) -> Shape:
-    if not isinstance(value, str):
+def from_svg_string(string: str) -> Shape:
+    if not isinstance(string, str):
         raise TypeError("from_svg_string expects str")
-    legacy = evalcache.unlazy_if_need(SvgReader().read_string(value))
+    legacy = evalcache.unlazy_if_need(SvgReader().read_string(string))
     if not isinstance(legacy, ResolvedShape):
         raise ValueError("SVG import did not produce a Shape")
     return Shape.from_ocp(legacy.Shape(), context=resolve_context())
 
 
-def from_svg(path: str | PathLike[str], /) -> Shape:
+def from_svg(path: str | PathLike[str]) -> Shape:
     return from_svg_string(Path(path).expanduser().read_text(encoding="utf-8"))
 
 

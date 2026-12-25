@@ -17,6 +17,8 @@ from zencad._native.boolops_base import occ_pair_union, occ_pair_difference, occ
 
 
 def _union(lst):
+    if not lst:
+        raise ValueError("union requires at least one shape")
     if len(lst) == 1:
         return lst[0]
 

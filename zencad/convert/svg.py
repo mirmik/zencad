@@ -1,62 +1,37 @@
 #!/usr/bin/env python3
 
-import zencad.util
 from zencad._native.unify import _unify
 from zencad._native.operations import _restore_shapetype
 from zencad._native.face import _fix_face, _fill
 from zencad._native.boolops import _union
-from zencad._native.exttrans import nulltrans
-from zencad._native.trans import mirrorO, mirrorX, mirrorY
-from zencad._native.wire_builder import wire_builder as legacy_wire_builder
+from zencad._native.general_transformation import scaleXYZ
+from zencad._native.shape import Shape
+from zencad._native.trans import mirrorX, mirrorY, scale
+from OCP.BRepTools import BRepTools_WireExplorer
+from OCP.TopAbs import TopAbs_REVERSED
 import xml.etree.ElementTree as ET
 import math
 import re
 import evalcache
 
 
-def wire_edges_orientation(edges):
-    pairs = [e.endpoints() for e in edges]
+def _oriented_edges(wire):
+    if wire.is_edge():
+        return [(wire, wire.Edge().Orientation() == TopAbs_REVERSED)]
 
-    reverse = [False] * len(pairs)
-    for i in range(len(edges) - 1):
-        if pairs[i][0].early(pairs[i+1][0]):
-            reverse[i] = True
-            reverse[i+1] = False
-        elif pairs[i][0].early(pairs[i+1][1]):
-            reverse[i] = True
-            reverse[i+1] = True
-        elif pairs[i][1].early(pairs[i+1][0]):
-            reverse[i] = False
-            reverse[i+1] = False
-        elif pairs[i][1].early(pairs[i+1][1]):
-            reverse[i] = False
-            reverse[i+1] = True
-
-    return zip(edges, reverse)
-
-
-def sort_wire_edges(edges):
-    res = []
-
-    res.append(edges[0])
-
-    lst = list(edges)
-    del lst[0]
-
-    while len(lst) > 0:
-        ls, lf = res[-1].endpoints()
-        for i in range(len(lst)):
-            s, f = lst[i].endpoints()
-            if s.early(ls) or s.early(lf) or f.early(ls) or f.early(lf):
-                res.append(lst[i])
-                del lst[i]
-                break
-
-    return res
+    explorer = BRepTools_WireExplorer(wire.Wire())
+    edges = []
+    while explorer.More():
+        edge = explorer.Current()
+        edges.append((Shape(edge), edge.Orientation() == TopAbs_REVERSED))
+        explorer.Next()
+    if not edges or len(edges) != len(wire.edges()):
+        raise ValueError("SVG export requires a connected wire")
+    return edges
 
 
 def sort_wires_by_face_area(cycles):
-    return sorted(cycles, key=lambda c: c.fill().mass(), reverse=True)
+    return sorted(cycles, key=lambda c: c.fill().SurfaceProperties().Mass(), reverse=True)
 
 
 def color_convert(zclr):
@@ -114,28 +89,13 @@ class SvgWriter:
         self.push_wire(edge)
 
     def push_wire(self, wire):
-        if wire.shapetype() == "wire":
-            edges = wire.edges()
-        else:
-            edges = [wire]
-
-        edges = sort_wire_edges(edges)
-
-        if len(edges) > 1:
-            edges = wire_edges_orientation(edges)
-        else:
-            edges = [(edges[0], False)]
-
-        edges = list(edges)
+        edges = _oriented_edges(wire)
 
         strt = edges[0][0].endpoints()[1 if edges[0][1] else 0]
         strt = self.proj(strt)
 
         self.path.push(f"M {strt[0]} {strt[1]}")
-        for e in edges:
-            rev = e[1]
-            e = e[0]
-
+        for e, rev in edges:
             s, f = e.endpoints()
             s, f = self.proj(s), self.proj(f)
 
@@ -154,21 +114,22 @@ class SvgWriter:
                 elif e.curvetype() == "ellipse":
                     c, r1, r2, x, y = e.ellipse_parameters()
 
-                sweep = 1 if (x.cross(y)).z > 0 else 0
+                sweep = int((x.cross(y).z > 0) != rev)
+                rotation = math.degrees(math.atan2(x.y, x.x)) if r1 != r2 else 0
 
                 c = self.proj(c)
 
                 if (abs(angle - math.pi * 2) < 1e-5):
                     d = (f[0] - c[0], f[1] - c[1])
                     self.path.push(
-                        f"A {r1} {r2} {0} {0} {sweep} {c[0] - d[0]} {c[1] - d[1]}")
+                        f"A {r1} {r2} {rotation} {0} {sweep} {c[0] - d[0]} {c[1] - d[1]}")
                     self.path.push(
-                        f"A {r1} {r2} {0} {0} {sweep} {f[0]} {f[1]}")
+                        f"A {r1} {r2} {rotation} {0} {sweep} {f[0]} {f[1]}")
 
                 else:
                     large_arc = 1 if angle > math.pi else 0
                     self.path.push(
-                        f"A {r1} {r2} {0} {large_arc} {sweep} {f[0]} {f[1]}")
+                        f"A {r1} {r2} {rotation} {large_arc} {sweep} {f[0]} {f[1]}")
 
             else:
                 raise Exception(
@@ -181,20 +142,26 @@ class SvgWriter:
             self.push_wire(w)
 
     def push_shape(self, shp, color):
-        shp = _unify(shp)
-        shp = _restore_shapetype(shp)
+        box = shp.bbox()
+        # Preserve model coordinates without clipping paths in negative SVG Y.
+        self.dwg.viewbox(
+            box.xmin - self.off_x, -box.ymax - self.off_y,
+            box.xlength(), box.ylength(),
+        )
+        if not shp.is_wire_or_edge():
+            shp = _restore_shapetype(_unify(shp))
         shp = shp.mirrorX()
 
         if shp.shapetype() == "face":
-            self.path = self.dwg.path(stroke="", fill=color, fill_opacity=1)
+            self.path = self.dwg.path(stroke="none", fill=color, fill_rule="evenodd")
             self.push_face(shp)
 
         elif shp.shapetype() == "edge":
-            self.path = self.dwg.path(stroke=color, fill="", fill_opacity=0)
+            self.path = self.dwg.path(stroke=color, fill="none")
             self.push_edge(shp)
 
         elif shp.shapetype() == "wire":
-            self.path = self.dwg.path(stroke=color, fill="", fill_opacity=0)
+            self.path = self.dwg.path(stroke=color, fill="none")
             self.push_wire(shp)
 
         else:
@@ -209,13 +176,15 @@ class SvgReader:
 
     def read_path_final_wb(self):
         if self.wb is not None:
-            self.wires.append(self.wb.doit())
+            self.wires.append(Shape(self.wb.build().native()))
             self.wb = None
 
     def read_path_M(self):
         self.read_path_final_wb()
 
-        self.wb = legacy_wire_builder(start=(
+        from zencad.geom.wire_builder import WireBuilder
+
+        self.wb = WireBuilder(start=(
             float(next(self.iter)),
             float(next(self.iter)))
         )
@@ -229,16 +198,14 @@ class SvgReader:
         x = float(next(self.iter))
         y = float(next(self.iter))
 
-        # инверсия ???
-        sweep_flag = not sweep_flag
-
-        if abs(rx-ry) < 1e-5:
-            self.wb.svg_circle_arc(rx, zencad.util.deg2rad(
-                x_axis_rotation), large_arc_flag, sweep_flag, x, y)
-
+        if self.wb.current.value() == (x, y, 0):
+            return
+        if rx == 0 or ry == 0:
+            self.wb.l(x, y)
         else:
-            self.wb.svg_elliptic_arc(rx, ry, zencad.util.deg2rad(
-                x_axis_rotation), large_arc_flag, sweep_flag, x, y)
+            self.wb.svg_elliptic_arc(
+                rx, ry, math.radians(x_axis_rotation), large_arc_flag, sweep_flag, x, y
+            )
 
     def read_path_Z(self):
         self.wb.close()
@@ -252,44 +219,35 @@ class SvgReader:
     def read_path(self, el):
         d = el["d"]
 
-        fill_opacity = None
-        fill = None
-
-        if "fill" in el:
-            fill = el["fill"]
-        if "fill_opacity" in el:
-            #fill_opacity = el["fill_opacity"]
-            pass
-
-        tokens = d.split()
+        fill = el.get("fill")
+        tokens = d.replace(",", " ").split()
         self.wb = None
         self.wires = []
         self.iter = iter(tokens)
 
-        while 1:
-            try:
-                cmd = next(self.iter)
-            except Exception:
-                self.read_path_final_wb()
-                break
+        try:
+            for cmd in self.iter:
+                if cmd == "M":
+                    self.read_path_M()
+                elif self.wb is None:
+                    raise ValueError("SVG path must start with M")
+                elif cmd == "A":
+                    self.read_path_A()
+                elif cmd == "L":
+                    self.read_path_L()
+                elif cmd in ("Z", "z"):
+                    self.read_path_Z()
+                else:
+                    raise ValueError(f"unsupported SVG path command: {cmd}")
+        except StopIteration as error:
+            raise ValueError(f"missing arguments for SVG command {cmd}") from error
 
-            if cmd == "M":
-                self.read_path_M()
-            elif cmd == "A":
-                self.read_path_A()
-            elif cmd == "L":
-                self.read_path_L()
-            elif cmd == "Z":
-                self.read_path_Z()
-            else:
-                raise Exception("svgreader:path:undefined_command", cmd)
-
-        self.wires = evalcache.unlazy_if_need(self.wires)
-        if fill is not None:
+        self.read_path_final_wb()
+        if not self.wires:
+            raise ValueError("SVG path has no geometry")
+        if fill and fill != "none":
             return _fill(self.wires)
-
-        else:
-            return _union(self.wires)
+        return _union(self.wires)
 
     def read_string(self, svgstring):
         self.root = ET.fromstring(svgstring)
@@ -297,51 +255,36 @@ class SvgReader:
 
         for a in self.root:
             shp = None
-            if a.tag[-4:] == "path":
+            if a.tag.split("}")[-1] == "path":
                 shp = self.read_path(a.attrib)
 
             if shp is not None:
                 if "transform" in a.attrib:
-                    s = a.attrib["transform"]
-                    f = re.findall(r"\w* *\(.*\)", s)
-
-                    trans = nulltrans()
-
-                    for f in f:
-                        sf = f
-                        f = re.search(r"\(.*\)", s).group(0)
-                        f = f[1:-1]
-
-                        if "," in f:
-                            vals = f.split(",")
-                        else:
-                            vals = f.split(" ")
-
-                        if sf.startswith("scale"):
-                            x = float(vals[0])
-                            y = float(vals[1])
-
-                            if abs(abs(x) - 1) < 1e-5 and abs(abs(y) - 1) < 1e-5:
-                                if abs(x + 1) < 1e-5 and abs(y + 1) < 1e-5:
-                                    trans = trans * mirrorO()
-
-                                elif abs(x + 1) < 1e-5:
-                                    trans = trans * mirrorY()
-
-                                elif abs(y + 1) < 1e-5:
-                                    trans = trans * mirrorX()
-                                else:
-                                    raise Exception("wrong mirror")
-                            else:
-                                trans = trans * scaleXYZ(x, y, 1)
-                        else:
-                            raise Exception("unresolved trans", sf)
-
-                    shp = trans(shp)
+                    transform = a.attrib["transform"]
+                    match = re.fullmatch(r"\s*scale\s*\(([^()]*)\)\s*", transform)
+                    if match is None:
+                        raise ValueError(f"unsupported SVG transform: {transform}")
+                    factors = [float(v) for v in match[1].replace(",", " ").split()]
+                    if len(factors) not in (1, 2) or not all(
+                        math.isfinite(v) and v != 0 for v in factors
+                    ):
+                        raise ValueError("SVG scale requires one or two finite non-zero factors")
+                    x, y = factors[0], factors[-1]
+                    if abs(x) != abs(y):
+                        shp = scaleXYZ(x, y, 1)(shp)
+                    else:
+                        if abs(x) != 1:
+                            shp = scale(abs(x))(shp)
+                        if x < 0:
+                            shp = mirrorY()(shp)
+                        if y < 0:
+                            shp = mirrorX()(shp)
 
                 shp = shp.mirrorX()  # svg coord system is reversed by Y
                 self.shapes.append(shp)
 
+        if not self.shapes:
+            raise ValueError("SVG contains no supported paths")
         return _union(self.shapes)
 
 
