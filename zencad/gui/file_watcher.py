@@ -35,7 +35,9 @@ class FileWatcher(QtCore.QObject):
 
     def set_enabled(self, enabled):
         self._enabled = bool(enabled)
-        if not self._enabled:
+        if self._enabled:
+            self._rearm()
+        else:
             self._debounce.stop()
 
     def control_lock(self):
@@ -53,13 +55,16 @@ class FileWatcher(QtCore.QObject):
         if self._enabled:
             self._debounce.start()
 
-    @QtCore.pyqtSlot()
-    def _emit_changed(self):
+    def _rearm(self):
         # Atomic saves replace the inode and make QFileSystemWatcher forget the
         # path. Re-arm every surviving target before notifying MainWindow.
         watched = set(self._watcher.files())
         for path in self._targets:
             if Path(path).is_file() and path not in watched:
                 self._watcher.addPath(path)
+
+    @QtCore.pyqtSlot()
+    def _emit_changed(self):
+        self._rearm()
         if self._enabled:
             self.changed.emit()

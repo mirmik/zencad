@@ -210,18 +210,29 @@ class MainWindow(MainWindowActionsMixin, QtWidgets.QMainWindow):
     def reopen_current(self):
         if self._current_opened is None:
             return None
-        generation = self.open(self._current_opened, update_texteditor=False)
-        self.texteditor.reopen()
-        return generation
+        try:
+            if self.texteditor.document().isModified() and self.texteditor.changed_on_disk():
+                self.statusBar().showMessage("File changed on disk. Unsaved edits kept.")
+                return None
+            self.texteditor.reopen()
+        except (OSError, UnicodeError) as error:
+            self.statusBar().showMessage(f"Cannot reload script: {error}")
+            return None
+        return self.open(self._current_opened, update_texteditor=False)
 
-    def open(self, openpath, update_texteditor=True):
+    def open(self, openpath, update_texteditor=True, *, confirmed=False):
+        if update_texteditor:
+            if not confirmed and not self.confirm_leave_editor():
+                return None
+            try:
+                self.texteditor.open(openpath)
+            except (OSError, UnicodeError) as error:
+                QtWidgets.QMessageBox.warning(self, "Open file", str(error))
+                return None
         self._openlock.lock()
         try:
             self._reopen_mode = openpath == self._current_opened
             self._current_opened = openpath
-            if update_texteditor:
-                self.texteditor.open(openpath)
-
             self.notifier.clear()
             self.notifier.add_target(openpath)
             self.console.clear()
@@ -510,6 +521,9 @@ class MainWindow(MainWindowActionsMixin, QtWidgets.QMainWindow):
         self._runner_supervisor.cancel_current()
 
     def closeEvent(self, event):
+        if not self.confirm_leave_editor():
+            event.ignore()
+            return
         if self._persist_gui_state:
             self.store_gui_state()
         self._runner_supervisor.shutdown()

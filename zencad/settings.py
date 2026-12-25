@@ -328,7 +328,7 @@ class ZencadSettings:
             recents = [recents]
         self.list_of_settings["memory"]["recents"] = recents
         self.clear_deleted_recent()
-        return recents
+        return self.list_of_settings["memory"]["recents"]
 
     def add_recent(self, added):
         recents = self.get_recent()

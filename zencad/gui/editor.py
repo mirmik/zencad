@@ -2,7 +2,6 @@
 
 import keyword
 from pathlib import Path
-import time
 
 from PyQt5 import QtCore, QtGui, QtWidgets
 
@@ -90,8 +89,7 @@ class CodeEditor(QtWidgets.QPlainTextEdit):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.edited = None
-        self._rewritten_path = None
-        self._last_save = 0.0
+        self._disk_text = None
 
         palette = self.palette()
         palette.setColor(QtGui.QPalette.Base, QtGui.QColor(40, 41, 35))
@@ -111,11 +109,18 @@ class CodeEditor(QtWidgets.QPlainTextEdit):
 
     def open(self, path):
         path = str(Path(path).resolve())
-        if path == self.edited and path == self._rewritten_path:
-            self._rewritten_path = None
-            return
+        text = Path(path).read_text(encoding="utf-8")
+        if path != self.edited or text != self.toPlainText():
+            self.setPlainText(text)
         self.edited = path
-        self.reopen(force=True)
+        self._disk_text = text
+        self.document().setModified(False)
+
+    def changed_on_disk(self):
+        return (
+            self.edited is not None
+            and Path(self.edited).read_text(encoding="utf-8") != self._disk_text
+        )
 
     def save(self):
         if self.edited is None:
@@ -123,22 +128,24 @@ class CodeEditor(QtWidgets.QPlainTextEdit):
         self._write(self.edited)
 
     def save_as(self, path):
-        self.edited = str(Path(path).resolve())
-        self._write(self.edited)
+        path = str(Path(path).resolve())
+        self._write(path)
+        self.edited = path
 
     def _write(self, path):
-        Path(path).write_text(self.toPlainText(), encoding="utf-8")
-        self._last_save = time.monotonic()
-        self._rewritten_path = path
+        text = self.toPlainText()
+        data = text.encode("utf-8")
+        output = QtCore.QSaveFile(path)
+        if not output.open(QtCore.QIODevice.WriteOnly):
+            raise OSError(f"{path}: {output.errorString()}")
+        if output.write(data) != len(data) or not output.commit():
+            raise OSError(f"{path}: {output.errorString()}")
+        self._disk_text = text
         self.document().setModified(False)
 
     def reopen(self, force=False):
-        if self.edited is None:
-            return
-        if not force and time.monotonic() - self._last_save < 0.75:
-            return
-        self.setPlainText(Path(self.edited).read_text(encoding="utf-8"))
-        self.document().setModified(False)
+        if self.edited is not None and (force or not self.document().isModified()):
+            self.open(self.edited)
 
     def line_number_area_width(self):
         digits = len(str(max(1, self.blockCount())))

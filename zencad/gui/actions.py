@@ -112,10 +112,22 @@ class MainWindowActionsMixin:
     def add_editor_standard_action(self):
         self.mEditMenu.addAction(self.mTEAction)
 
-    def create_new_do(self, path):
-        with open(path, "w", encoding="utf-8") as output:
-            output.write(SCRIPT_TEMPLATE)
-        self.open(path)
+    def create_new_do(self, path=None):
+        if not self.confirm_leave_editor():
+            return
+        try:
+            if path is None:
+                with tempfile.NamedTemporaryFile(
+                    mode="w", encoding="utf-8", suffix=".py", delete=False
+                ) as temporary:
+                    temporary.write(SCRIPT_TEMPLATE)
+                    path = temporary.name
+            else:
+                Path(path).write_text(SCRIPT_TEMPLATE, encoding="utf-8")
+        except OSError as error:
+            QMessageBox.warning(self, "Create file", str(error))
+            return
+        self.open(path, confirmed=True)
 
     def createNewAction(self):
         current = self.current_opened()
@@ -130,9 +142,7 @@ class MainWindowActionsMixin:
             self.create_new_do(path)
 
     def createNewTemporary(self):
-        temporary = tempfile.NamedTemporaryFile(suffix=".py", delete=False)
-        temporary.close()
-        self.create_new_do(temporary.name)
+        self.create_new_do()
 
     def openAction(self):
         current = self.current_opened()
@@ -146,16 +156,52 @@ class MainWindowActionsMixin:
         if path:
             self.open(path)
 
+    def confirm_leave_editor(self):
+        if not self.texteditor.document().isModified():
+            return True
+        choice = QMessageBox.question(
+            self, "Unsaved changes", "Save changes to the current script?",
+            QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel,
+            QMessageBox.Save,
+        )
+        if choice == QMessageBox.Save:
+            path = self.texteditor.edited
+            if path is None or self._example_workspace.relative_path(path) is not None:
+                return self.saveAsAction()
+            return self.saveAction()
+        return choice == QMessageBox.Discard
+
     def saveAction(self):
-        self.texteditor.save()
+        if self.texteditor.edited is None:
+            return self.saveAsAction()
+        try:
+            if Path(self.texteditor.edited).exists() and self.texteditor.changed_on_disk():
+                choice = QMessageBox.question(
+                    self, "File changed on disk",
+                    "Overwrite the external changes with your editor text?",
+                    QMessageBox.Yes | QMessageBox.Cancel, QMessageBox.Cancel,
+                )
+                if choice != QMessageBox.Yes:
+                    return False
+            self.texteditor.save()
+        except (OSError, UnicodeError) as error:
+            QMessageBox.warning(self, "Save file", str(error))
+            return False
+        return True
 
     def saveAsAction(self):
         path, _selected_filter = QFileDialog.getSaveFileName(
             self, "Save File", "", "*.py;;*.*", "*.py"
         )
-        if path:
+        if not path:
+            return False
+        try:
             self.texteditor.save_as(path)
-            self.open(path)
+        except (OSError, UnicodeError) as error:
+            QMessageBox.warning(self, "Save file", str(error))
+            return False
+        self.open(path)
+        return True
 
     def externalTextEditorOpen(self):
         current = self.current_opened()

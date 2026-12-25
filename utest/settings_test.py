@@ -15,6 +15,15 @@ from zencad.settings import (
 
 
 class SettingsTest(unittest.TestCase):
+    def test_removing_stale_recent_keeps_newly_opened_file(self):
+        with TemporaryDirectory() as directory:
+            settings = ZencadSettings(Path(directory) / "settings.conf")
+            current = Path(directory) / "current.py"
+            current.touch()
+            settings.set(["memory", "recents"], [str(Path(directory) / "missing.py")])
+            settings.add_recent(str(current))
+            self.assertEqual(settings.get_recent(), [str(current)])
+
     def test_default_is_four_samples(self):
         settings = ZencadSettings()
         self.assertEqual(

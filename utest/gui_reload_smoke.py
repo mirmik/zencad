@@ -118,8 +118,47 @@ def main():
             "# edited copy"
         )
         assert Settings.get(["memory", "recents"])[0] == str(saved_example)
-        application.processEvents()
+        # A quick external edit after Save As must not be hidden by a timer.
+        original = saved_example.read_text(encoding="utf-8")
+        saved_example.write_text(original + "# external\n", encoding="utf-8")
+        window.texteditor.reopen()
+        assert "# external" in window.texteditor.toPlainText()
+        window.texteditor.appendPlainText("# unsaved")
+        saved_example.write_text(original, encoding="utf-8")
+        window.notifier.changed.emit()
+        assert "# unsaved" in window.texteditor.toPlainText()
+        assert window.texteditor.document().isModified()
+        with mock.patch.object(
+            QtWidgets.QMessageBox, "question", return_value=QtWidgets.QMessageBox.Cancel
+        ):
+            assert window.open(str(script_path)) is None
+            with mock.patch("zencad.gui.actions.tempfile.NamedTemporaryFile") as temporary:
+                window.createNewTemporary()
+                temporary.assert_not_called()
+            assert not window.saveAction()
+            assert not window.close()
+        assert saved_example.read_text(encoding="utf-8") == original
+        assert window.current_opened() == str(saved_example)
+        with mock.patch.object(
+            QtWidgets.QFileDialog, "getSaveFileName",
+            return_value=(str(saved_example / "bad.py"), "*.py"),
+        ), mock.patch.object(QtWidgets.QMessageBox, "warning") as warning:
+            assert not window.saveAsAction()
+            warning.assert_called_once()
+        assert window.texteditor.edited == str(saved_example.resolve())
+        assert window.texteditor.document().isModified()
+        before_save = window._runner_supervisor.current_generation
+        with mock.patch.object(
+            QtWidgets.QMessageBox, "question", return_value=QtWidgets.QMessageBox.Yes
+        ):
+            assert window.saveAction()
+        assert "# unsaved" in saved_example.read_text(encoding="utf-8")
+        for _attempt in range(150):
+            QtTest.QTest.qWait(20)
+            if window._runner_supervisor.current_generation != before_save:
+                break
         example_generation = window._runner_supervisor.current_generation
+        assert example_generation != before_save
         window._runner_supervisor.cancel_current()
         window._runner_supervisor.wait(example_generation, timeout=10)
         for _attempt in range(10):
