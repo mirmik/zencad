@@ -1232,7 +1232,7 @@
           "overrides": {
             "to_brep": {"status": "implemented", "typed": "zencad.to_brep(Shape, path) -> None"},
             "from_brep": {"status": "implemented", "typed": "zencad.from_brep(path) -> Shape"},
-            "to_stl": {"status": "implemented", "typed": "zencad.to_stl(Shape, path, deflection) -> bool"},
+            "to_stl": {"status": "implemented", "typed": "zencad.to_stl(Shape, path, delta) -> bool"},
             "to_svg": {"status": "implemented", "typed": "zencad.to_svg(Shape, path, color, mapping) -> None"},
             "to_svg_string": {"status": "implemented", "typed": "zencad.to_svg_string(Shape, color, mapping) -> str"},
             "from_svg": {"status": "implemented", "typed": "zencad.from_svg(path) -> Shape"},

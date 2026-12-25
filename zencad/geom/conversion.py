@@ -52,25 +52,24 @@ def from_brep(path: str | PathLike[str], /) -> Shape:
 
 
 def to_stl(
-    shape: Shape,
+    model: Shape,
     path: str | PathLike[str],
-    deflection: Number,
-    /,
+    delta: Number,
 ) -> bool:
-    """Write STL from an isolated native snapshot of a typed Shape."""
+    """Write ASCII STL with the legacy model, path and delta arguments."""
 
-    _require_shape(shape, "to_stl")
+    _require_shape(model, "to_stl")
     if (
-        isinstance(deflection, bool)
-        or not isinstance(deflection, (int, float))
-        or not math.isfinite(deflection)
-        or deflection <= 0
+        isinstance(delta, bool)
+        or not isinstance(delta, (int, float))
+        or not math.isfinite(delta)
+        or delta <= 0
     ):
         raise ValueError("to_stl deflection must be finite and positive")
     _export_stl(
-        ResolvedShape(shape.native()),
+        ResolvedShape(model.native()),
         str(Path(path).expanduser()),
-        linear_tolerance=float(deflection),
+        linear_tolerance=float(delta),
         binary=False,
     )
     return True

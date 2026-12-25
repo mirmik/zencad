@@ -62,6 +62,18 @@ class _ReadOnlyStream:
 
 
 class ExportFormatsTest(unittest.TestCase):
+    def test_to_stl_accepts_legacy_keyword_arguments(self):
+        with TemporaryDirectory() as directory:
+            model = zencad.box(5)
+            path = Path(directory) / "part.stl"
+            self.assertTrue(zencad.to_stl(model, path, delta=0.1))
+            self.assertTrue(path.read_bytes().lstrip().startswith(b"solid"))
+            self.assertEqual(_stl_bounds(path), (0, 5, 0, 5, 0, 5))
+
+            other = Path(directory) / "other.stl"
+            self.assertTrue(zencad.to_stl(model=model, path=other, delta=0.1))
+            self.assertEqual(_stl_bounds(other), _stl_bounds(path))
+
     def test_stl_binary_ascii_stream_pathlike_and_units(self):
         with TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)

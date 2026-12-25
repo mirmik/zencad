@@ -43,6 +43,7 @@ failed, short, read-only, or otherwise invalid destination raises `OSError`
 that names the format and target. Backend transfer failures are not converted
 to a context-free `False`.
 
-`to_stl(shape, path, delta)` remains as the compatibility facade. It keeps its
-ASCII output and successful `True` result, while failures now raise with
-context. `to_brep` is unchanged; STEP is available through `export_step`.
+`to_stl(model, path, delta)` accepts positional and keyword arguments, including
+`to_stl(model, path, delta=0.1)`. It writes ASCII STL and returns `True` on
+success. Failures raise exceptions with context. `to_brep` is unchanged.
+STEP is available through `export_step`.
