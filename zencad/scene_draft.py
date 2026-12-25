@@ -183,7 +183,7 @@ class SceneObjectRef(Transformable):
         return self._object().location
 
     def transform(self, transformation):
-        return self.relocate(transformation * self.location())
+        return self.relocate(_scene_transformation(transformation) * self.location())
 
     def set_color(
         self,

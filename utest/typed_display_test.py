@@ -7,6 +7,21 @@ from zencad.showapi import disp, display, highlight, hl, managed_scene, show
 
 
 class TypedManagedDisplayTest(unittest.TestCase):
+    def test_transform_composes_with_existing_viewer_placement(self):
+        import math
+        from zencad.assemble import unit
+        from zencad.scene_draft import SceneDraft
+
+        direct = Scene().add(typed.box(2))
+        managed = SceneDraft(1).add(typed.box(2))
+        assembly = unit(parts=[typed.box(2)])
+        for item in (direct, managed, assembly):
+            item.relocate(typed.right(3))
+            self.assertIs(item.transform(typed.rotateZ(math.pi / 2)), item)
+            placement = item.location if item is assembly else item.location()
+            for actual, expected in zip(placement.translation(), (0, 3, 0)):
+                self.assertAlmostEqual(actual, expected)
+
     def test_managed_scene_retains_typed_sources_until_snapshot(self):
         context = typed.Context.deferred(cache=False)
         shape = context.call(typed.box, 2)

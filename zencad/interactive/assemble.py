@@ -1,5 +1,5 @@
 from zencad._native.transformable import Transformable
-from zencad._native.trans import rotate, translate
+from zencad.interactive.interactive_object import _display_transform
 from zencad._native.exttrans import nulltrans
 from zencad._native.solid import _nullshape
 from zencad.interactive.shape import ShapeInteractiveObject
@@ -11,16 +11,6 @@ from zencad.interactive import create_interactive_object
 from zencad.interactive.displayable import Displayable
 from zencad.libs.screw import screw
 
-
-def _display_transform(value):
-    """Materialize a typed transform at the legacy viewer boundary."""
-
-    from zencad.geom.transforms import Transform
-    from zencad._native.trans import Transformation
-
-    if isinstance(value, Transform):
-        return Transformation(value.to_ocp())
-    return value
 
 class unit(Transformable, Displayable):
     """Базовый класс для использования в кинематических цепях и сборках
@@ -174,7 +164,7 @@ class unit(Transformable, Displayable):
         self.scene = scene
 
     def transform(self, trsf):
-        self.relocate(trsf * self.location, deep=True, view=True)
+        self.relocate(_display_transform(trsf) * self.location, deep=True, view=True)
         return self
 
     def copy(self, deep=True):

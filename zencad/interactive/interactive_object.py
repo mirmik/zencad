@@ -14,6 +14,16 @@ from zencad.settings import Settings
 from zencad.bbox import BoundaryBox
 
 
+def _display_transform(value):
+    """Materialize a typed transform at the legacy viewer boundary."""
+
+    from zencad.geom.transforms import Transform
+
+    if isinstance(value, Transform):
+        return Transformation(value.to_ocp())
+    return value
+
+
 class InteractiveObject(Transformable, Displayable):
     def __init__(self, iobj, color, border_color=None, wire_color=None):
         self.ais_object = iobj
@@ -78,10 +88,7 @@ class InteractiveObject(Transformable, Displayable):
             self.ais_object.Attributes().SetWireAspect(aspect)
 
     def relocate(self, trsf):
-        from zencad.geom.transforms import Transform
-
-        if isinstance(trsf, Transform):
-            trsf = Transformation(trsf.to_ocp())
+        trsf = _display_transform(trsf)
         self._location = trsf
         if self._context:
             loc = TopLoc_Location(trsf._trsf)
@@ -97,7 +104,7 @@ class InteractiveObject(Transformable, Displayable):
             return self._location
 
     def transform(self, trans):
-        self.relocate(trans * self.location())
+        self.relocate(_display_transform(trans) * self.location())
         return self
 
     def bind_context(self, context, update=True):

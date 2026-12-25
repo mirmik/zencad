@@ -163,7 +163,8 @@ class DisplayWidget(BaseViewer):
         self._rightisdown = False
         self._drawtext = True
         self._perspective_mode = False
-        self._first_shape = None
+        self._attached_scene = None
+        self.scene_max0 = 1.0
         self.mousedown = False
         self.keyboard_retranslate_mode = False
         self.tracking_mode = False
@@ -503,12 +504,7 @@ class DisplayWidget(BaseViewer):
         box = scene.boundbox()
         self.scene_max0 = max(box.xlength(), box.ylength(), box.zlength())
 
-        if self._first_shape is None:
-            for iobj in scene.interactives:
-                if isinstance(iobj, ShapeInteractiveObject):
-                    self._first_shape = iobj.shape
-                    break
-
+        self._attached_scene = scene
         for iobj in scene.interactives:
             self.Context.Display(iobj.ais_object, False)
             iobj.bind_context(self.Context)
@@ -970,6 +966,9 @@ class DisplayWidget(BaseViewer):
             elif cmd == "console":
                 sys.stdout.write(data["data"])
         except Exception as ex:
+            if cmd in ("exportstl", "exportbrep", "to_freecad"):
+                QtWidgets.QMessageBox.warning(self, "Export failed", str(ex))
+                return
             print(
                 "Error on external command handling:",
                 repr(ex),
@@ -1010,54 +1009,47 @@ class DisplayWidget(BaseViewer):
         self.set_orient1()
         self.redraw()
 
-    def export_file_for_one_shape(self, filters, defaultFilter):
-        # if self.scene.total() != 1 + self.count_of_helped_shapes:
-        #    print("more/less than one shape in scene:", self.scene.total() - self.count_of_helped_shapes)
-        #    return False, "", None
+    def _export_shape(self):
+        if self.scene_presenter.committed_generation is not None:
+            shape = self.scene_presenter.first_visible_shape()
+            if shape is not None:
+                return shape
+        elif self._attached_scene is not None:
+            for item in self._attached_scene.interactives:
+                if isinstance(item, ShapeInteractiveObject) and not item._hide:
+                    return item.shape.transform(item.location())
+        raise ValueError("No visible BREP shape to export.")
 
-        shape = self._first_shape
-
-        if shape is None:
-            raise Exception("Display widget hasn't ShapeInteractiveObject")
-
-        path = QtWidgets.QFileDialog.getSaveFileName(
-            self, "STL Export", QtCore.QDir.currentPath(), filters, defaultFilter
+    def export_file_for_one_shape(self, format_name):
+        shape = self._export_shape()
+        pattern = f"*.{format_name.lower()}"
+        path, _ = QtWidgets.QFileDialog.getSaveFileName(
+            self, f"Export {format_name}", QtCore.QDir.currentPath(),
+            f"{pattern};;*.*", pattern,
         )
-
-        path = path[0]
-        return True, path, shape
+        return path, shape
 
     def addon_exportstl(self):
         from zencad.convert.api import _to_stl
 
-        ok, path, shape = self.export_file_for_one_shape(
-            filters="*.stl;;*.*",
-            defaultFilter="*.stl")
-
-        if ok == False or path == "":
+        path, shape = self.export_file_for_one_shape("STL")
+        if not path:
             return
 
-        d, okPressed = QtWidgets.QInputDialog.getDouble(
-            self, "Get double", "Value:", 0.01, 0, 10, 10
+        delta, accepted = QtWidgets.QInputDialog.getDouble(
+            self, "Export STL", "Linear tolerance (mm)", 0.01, 1e-10, 10, 10
         )
-
-        if not okPressed:
-            return
-
-        _to_stl(shape, path, d)
-        print("Make STL procedure finished.")
+        if accepted:
+            _to_stl(shape, path, delta)
+            print("Make STL procedure finished.")
 
     def addon_exportbrep(self):
         from zencad.convert.api import _to_brep
-        ok, path, shape = self.export_file_for_one_shape(
-            filters="*.brep;;*.*",
-            defaultFilter="*.brep")
 
-        if ok == False or path == "":
-            return
-
-        _to_brep(shape, path)
-        print("Save BREP procedure finished.")
+        path, shape = self.export_file_for_one_shape("BREP")
+        if path:
+            _to_brep(shape, path)
+            print("Save BREP procedure finished.")
 
     def save_screenshot(self):
         filters = "*.png;;*.bmp;;*.jpg;;*.*"
@@ -1088,20 +1080,18 @@ class DisplayWidget(BaseViewer):
         from zencad.convert.api import _to_brep
         import tempfile
 
-        # if self.scene.total() != 1 + self.count_of_helped_shapes:
-        #    print("more/less than one shape in scene:", self.scene.total() - self.count_of_helped_shapes)
-        #    return False, "", None
-
-        tmpfl = tempfile.mktemp(".brep")
+        shape = self._export_shape()
+        with tempfile.NamedTemporaryFile(suffix=".brep", delete=False) as output:
+            tmpfl = output.name
+        _to_brep(shape, tmpfl)
         cb = QtWidgets.QApplication.clipboard()
         cb.clear(mode=cb.Clipboard)
         cb.setText(
-            'import Part; export = Part.Shape(); export.read("{}"); Part.show(export); Gui.activeDocument().activeView().viewAxonometric(); Gui.SendMsgToActiveView("ViewFit")'.format(
+            'import Part; export = Part.Shape(); export.read({!r}); Part.show(export); Gui.activeDocument().activeView().viewAxonometric(); Gui.SendMsgToActiveView("ViewFit")'.format(
                 tmpfl
             ),
             mode=cb.Clipboard,
         )
-        _to_brep(self._first_shape, tmpfl)
         QtWidgets.QMessageBox.information(
             self, self.tr("ToFreeCad"), self.tr(
                 "Script copied to clipboard. Don't close gui before script placing.")

@@ -400,7 +400,7 @@ class ScenePresenter:
         self.committed_generation = snapshot.generation
         self.committed_scene_revision = scene_revision
         self.last_patch_sequence = None
-        self._update_widget_shape(prepared)
+        self._update_scene_size(prepared)
         return snapshot.generation
 
     def _apply_object_state(self, item, old_state, new_state):
@@ -539,24 +539,23 @@ class ScenePresenter:
         )
         self._objects_by_id.update(replacements)
         self.last_patch_sequence = patch.sequence
-        self._update_widget_shape(self._objects)
+        self._update_scene_size(self._objects)
         return patch.sequence
 
-    def _update_widget_shape(self, prepared):
-        if not hasattr(self.widget, "_first_shape"):
-            return
-        first = next(
-            (
-                item.shape
-                for item in prepared
-                if item.visible and item.shape is not None
-            ),
-            None,
-        )
-        try:
-            from zencad._native.shape import Shape
+    def first_visible_shape(self):
+        """Apply the current placement only when an export is requested."""
+        from zencad._native.shape import Shape
+        from zencad._native.trans import Transformation
 
-            self.widget._first_shape = Shape(first) if first is not None else None
+        for item in self._objects:
+            if item.visible and item.shape is not None:
+                return Shape(item.shape).transform(Transformation(_transform(item.properties)))
+        return None
+
+    def _update_scene_size(self, prepared):
+        if not hasattr(self.widget, "scene_max0"):
+            return
+        try:
             bounds = self._scene_bounds(prepared)
             if bounds.IsVoid():
                 self.widget.scene_max0 = 1.0
@@ -569,8 +568,7 @@ class ScenePresenter:
                 1.0,
             )
         except Exception:
-            # Presentation is already committed. Export/navigation metadata is
+            # Presentation is already committed. Navigation metadata is
             # auxiliary and must not turn a successful viewer swap into a
             # reported transactional failure.
-            self.widget._first_shape = None
             self.widget.scene_max0 = 1.0

@@ -8,6 +8,7 @@ configure_qt_platform()
 from PyQt5 import QtWidgets
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest import mock
 
 
 def main():
@@ -19,6 +20,8 @@ def main():
     from zencad.gui.mainwindow import MainWindow
     import zencad
     from zencad.scene import Scene
+    from OCP.RWStl import RWStl
+    from zencad.runtime.scene_patch_protocol import SceneObjectPatch, ScenePatch
 
     scene = Scene()
     interactive = scene.add(zencad.box(10))
@@ -45,6 +48,17 @@ def main():
             image_path = Path(temporary_directory) / "embedded.png"
             assert embedded.View.Dump(str(image_path))
             assert image_path.stat().st_size > 0
+            interactive.relocate(zencad.right(10))
+            stl_path = Path(temporary_directory) / "placed.stl"
+            with mock.patch.object(
+                QtWidgets.QFileDialog, "getSaveFileName", return_value=(str(stl_path), "*.stl")
+            ), mock.patch.object(
+                QtWidgets.QInputDialog, "getDouble", return_value=(0.1, True)
+            ):
+                main_window.mStlExport.trigger()
+            mesh = RWStl.ReadFile_s(str(stl_path))
+            xs = [mesh.Node(i).X() for i in range(1, mesh.NbNodes() + 1)]
+            assert (min(xs), max(xs)) == (10, 20)
     finally:
         main_window.close()
         application.processEvents()
@@ -126,10 +140,24 @@ def main():
     context = reopened.Context
 
     first_draft = SceneDraft(1)
-    first_draft.add(zencad.box(5))
+    first_ref = first_draft.add(zencad.box(5))
+    first_ref.relocate(zencad.right(10))
     reopened.apply_snapshot(first_draft.snapshot())
     first_object = reopened.scene_presenter.objects[0].ais_object
     assert context.IsDisplayed(first_object)
+    assert abs(reopened._export_shape().center().x - 12.5) < 1e-6
+    reopened.apply_scene_patch(ScenePatch(1, 0, 1, (
+        SceneObjectPatch(first_ref.object_id, {"transform": {
+            "scale": 1, "translation": (30, 0, 0), "rotation": (0, 0, 0, 1),
+        }}),
+    )))
+    with TemporaryDirectory() as directory:
+        path = Path(directory) / "moved.brep"
+        with mock.patch.object(
+            QtWidgets.QFileDialog, "getSaveFileName", return_value=(str(path), "*.brep")
+        ):
+            reopened.addon_exportbrep()
+        assert abs(float(zencad.from_brep(path).center().x) - 32.5) < 1e-6
     reopened.set_scale(3.5)
     camera = reopened.store_location()
     context.SetSelected(first_object, True)
