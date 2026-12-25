@@ -11,7 +11,7 @@ import numpy as np
 from OCP.Poly import Poly_Triangulation
 from evalcache import Expression, ResultSpec
 
-from zencad.operation import operation
+from zencad.operation import keyword_aliases, operation
 
 from . import _mesh_operations as ops
 from ._core import Handle, State
@@ -253,6 +253,7 @@ def to_mesh(
     )
 
 
+@keyword_aliases(shp="face", deflection="linear_deflection")
 def triangulate(
     face: Face,
     linear_deflection: Number = 0.5,

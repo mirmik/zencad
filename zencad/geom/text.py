@@ -5,7 +5,7 @@ from __future__ import annotations
 from enum import Enum
 from os import PathLike
 
-from zencad.operation import operation
+from zencad.operation import keyword_aliases, operation
 
 from . import _text_operations as text_ops
 from .topology import COMPOUND_SPEC, Compound
@@ -27,6 +27,7 @@ def _require_font_aspect(value: object, name: str) -> FontAspect:
     return value
 
 
+@keyword_aliases(fontpath="font_path")
 def register_font(
     font_path: str | PathLike[str],
     aspect: FontAspect = FontAspect.UNDEFINED,

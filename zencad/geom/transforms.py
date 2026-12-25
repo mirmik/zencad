@@ -13,6 +13,7 @@ from evalcache import Expression, ResultSpec
 from zencad.occ_compat import vertex_point
 from zencad.operation import (
     execution_context,
+    keyword_aliases,
     operation,
     resolve_context,
     using_context,
@@ -26,6 +27,7 @@ from .values import (
     SCALAR_SPEC,
     VECTOR3_SPEC,
     Point3,
+    Point3Input,
     Scalar,
     ScalarInput,
     Vector3,
@@ -864,12 +866,11 @@ def rotation(
     operation_id="zencad.geom.transform.scale",
     operation_version="1",
     fold_literals=True,
+    aliases={"s": "factor"},
 )
 def scale(
     factor: float,
-    /,
-    *,
-    center: Point3 | None = None,
+    center: Point3Input | None = None,
 ) -> Transform:
     resolved_center = _scale_center(execution_context(), center, "scale")
     return Transform(ops.scale_transform(factor, resolved_center._resolved()))
@@ -902,11 +903,11 @@ def mirror(
     operation_id="zencad.geom.transform.shortest_rotation",
     operation_version="1",
     fold_literals=True,
+    aliases={"f": "source", "t": "target"},
 )
 def short_rotate(
     source: Vector3 | Sequence[float],
     target: Vector3 | Sequence[float],
-    /,
 ) -> Transform:
     resolved_source = source if isinstance(source, Vector3) else Vector3(tuple(source))
     resolved_target = target if isinstance(target, Vector3) else Vector3(tuple(target))
@@ -1104,7 +1105,6 @@ def scaleXYZ(
     x: float,
     y: float,
     z: float,
-    /,
     *,
     center: Point3 | None = None,
 ) -> AffineTransform:
@@ -1114,27 +1114,27 @@ def scaleXYZ(
     )
 
 
+@keyword_aliases(a="factor")
 def scaleX(
     factor: ScalarInput,
-    /,
     *,
     center: Point3 | None = None,
 ) -> AffineTransform:
     return scaleXYZ(factor, 1, 1, center=center)
 
 
+@keyword_aliases(a="factor")
 def scaleY(
     factor: ScalarInput,
-    /,
     *,
     center: Point3 | None = None,
 ) -> AffineTransform:
     return scaleXYZ(1, factor, 1, center=center)
 
 
+@keyword_aliases(a="factor")
 def scaleZ(
     factor: ScalarInput,
-    /,
     *,
     center: Point3 | None = None,
 ) -> AffineTransform:
@@ -1236,15 +1236,18 @@ def translate(*args: object) -> Transform:
     return move(*args)
 
 
-def moveX(value: ScalarInput, /) -> Transform:
+@keyword_aliases(x="value")
+def moveX(value: ScalarInput) -> Transform:
     return move(value, 0, 0)
 
 
-def moveY(value: ScalarInput, /) -> Transform:
+@keyword_aliases(y="value")
+def moveY(value: ScalarInput) -> Transform:
     return move(0, value, 0)
 
 
-def moveZ(value: ScalarInput, /) -> Transform:
+@keyword_aliases(z="value")
+def moveZ(value: ScalarInput) -> Transform:
     return move(0, 0, value)
 
 
@@ -1259,17 +1262,20 @@ forw = moveY
 up = moveZ
 
 
-def left(value: ScalarInput, /) -> Transform:
+@keyword_aliases(x="value")
+def left(value: ScalarInput) -> Transform:
     context = resolve_context(value)
     return moveX(-_as_scalar(context, value))
 
 
-def back(value: ScalarInput, /) -> Transform:
+@keyword_aliases(y="value")
+def back(value: ScalarInput) -> Transform:
     context = resolve_context(value)
     return moveY(-_as_scalar(context, value))
 
 
-def down(value: ScalarInput, /) -> Transform:
+@keyword_aliases(z="value")
+def down(value: ScalarInput) -> Transform:
     context = resolve_context(value)
     return moveZ(-_as_scalar(context, value))
 
@@ -1277,7 +1283,6 @@ def down(value: ScalarInput, /) -> Transform:
 def rotate(
     axis: Vector3 | Sequence[ScalarInput],
     angle: ScalarInput | None = None,
-    /,
 ) -> Transform:
     context = resolve_context(axis, angle)
     resolved_axis = _compat_vector3(context, (axis,), "rotate")
@@ -1295,22 +1300,33 @@ def rotate_quat(
     return rotation(_compat_quaternion(context, value))
 
 
-def rotateX(angle: ScalarInput, /) -> Transform:
+@keyword_aliases(a="angle")
+def rotateX(angle: ScalarInput) -> Transform:
     context = resolve_context(angle)
     return rotate(Vector3(1, 0, 0, context=context), angle)
 
 
-def rotateY(angle: ScalarInput, /) -> Transform:
+@keyword_aliases(a="angle")
+def rotateY(angle: ScalarInput) -> Transform:
     context = resolve_context(angle)
     return rotate(Vector3(0, 1, 0, context=context), angle)
 
 
-def rotateZ(angle: ScalarInput, /) -> Transform:
+@keyword_aliases(a="angle")
+def rotateZ(angle: ScalarInput) -> Transform:
     context = resolve_context(angle)
     return rotate(Vector3(0, 0, 1, context=context), angle)
 
 
-def mirror_plane(*normal: object) -> Transform:
+def _mirror_coordinates(x: object, y: object, z: object) -> tuple[object, ...]:
+    # A single argument may itself be a vector or point.
+    if y is None and z is None:
+        return (x,)
+    return (x, 0 if y is None else y, 0 if z is None else z)
+
+
+def mirror_plane(ax: object, ay: object = None, az: object = None) -> Transform:
+    normal = _mirror_coordinates(ax, ay, az)
     context = resolve_context(normal)
     return mirror(_compat_vector3(context, normal, "mirror_plane"))
 
@@ -1327,7 +1343,8 @@ def mirrorXZ() -> Transform:
     return mirror_plane(0, 1, 0)
 
 
-def mirror_axis(*axis: object) -> Transform:
+def mirror_axis(ax: object, ay: object = None, az: object = None) -> Transform:
+    axis = _mirror_coordinates(ax, ay, az)
     context = resolve_context(axis)
     return rotate(_compat_vector3(context, axis, "mirror_axis"), 3.141592653589793)
 
@@ -1344,7 +1361,8 @@ def mirrorZ() -> Transform:
     return mirror_axis(0, 0, 1)
 
 
-def mirrorO(*origin: object) -> Transform:
+def mirrorO(x: object = 0, y: object = None, z: object = None) -> Transform:
+    origin = _mirror_coordinates(x, y, z)
     context = resolve_context(origin)
     return scale(-1, center=_compat_point3(context, origin, "mirrorO"))
 

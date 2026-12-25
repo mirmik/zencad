@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, cast
 
-from zencad.operation import execution_context, operation, using_context
+from zencad.operation import execution_context, keyword_aliases, operation, using_context
 
 from . import _boolean_operations as ops
 from .solid import halfspace
@@ -50,10 +50,10 @@ def nullshape() -> Shape:
     returns=Shape,
     operation_id="zencad.geom.union",
     operation_version="2",
+    aliases={"lst": "shapes"},
 )
 def union(
     shapes: Shape | Sequence[Shape],
-    /,
     *others: Shape,
 ) -> Shape:
     values = _require_shapes(shapes, others, "union")
@@ -65,19 +65,19 @@ def union(
     returns=Shape,
     operation_id="zencad.geom.intersect",
     operation_version="1",
+    aliases={"lst": "shapes"},
 )
 def intersect(
     shapes: Shape | Sequence[Shape],
-    /,
     *others: Shape,
 ) -> Shape:
     values = _require_shapes(shapes, others, "intersect")
     return Shape(ops.intersection_shapes(tuple(shape._legacy() for shape in values)))
 
 
+@keyword_aliases(lst="shapes")
 def intersection(
     shapes: Shape | Sequence[Shape],
-    /,
     *others: Shape,
 ) -> Shape:
     """Descriptive alias for the legacy :func:`intersect` spelling."""
@@ -90,10 +90,10 @@ def intersection(
     returns=Shape,
     operation_id="zencad.geom.difference",
     operation_version="1",
+    aliases={"lst": "shapes"},
 )
 def difference(
     shapes: Shape | Sequence[Shape],
-    /,
     *others: Shape,
 ) -> Shape:
     values = _require_shapes(shapes, others, "difference")
@@ -187,11 +187,11 @@ def slice(
     returns=Shape,
     operation_id="zencad.geom.section",
     operation_version="1",
+    aliases={"a": "left", "b": "right"},
 )
 def section(
     left: Shape | float | Point3 | Vector3 | Sequence[float],
     right: Shape | float | Point3 | Vector3 | Sequence[float] = 0,
-    /,
     *,
     pretty: bool = False,
 ) -> Shape:

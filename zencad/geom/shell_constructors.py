@@ -111,8 +111,9 @@ def _as_scalar(value: ScalarInput) -> Scalar:
     returns=Shell,
     operation_id="zencad.geom.make_shell",
     operation_version="1",
+    aliases={"vec": "faces"},
 )
-def make_shell(faces: Face | Sequence[Face], /) -> Shell:
+def make_shell(faces: Face | Sequence[Face]) -> Shell:
     values = _require_faces(faces, "make_shell")
     return Shell(ops.make_shell(tuple(face._legacy() for face in values)))
 
@@ -122,8 +123,9 @@ def make_shell(faces: Face | Sequence[Face], /) -> Shell:
     returns=Solid,
     operation_id="zencad.geom.fill3d",
     operation_version="1",
+    aliases={"shp": "shell"},
 )
-def fill3d(shell: Shell, /) -> Solid:
+def fill3d(shell: Shell) -> Solid:
     if not isinstance(shell, Shell):
         raise TypeError("fill3d expects Shell")
     return Solid(ops.fill_shell(shell._legacy()))

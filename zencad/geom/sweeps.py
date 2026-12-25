@@ -11,6 +11,7 @@ from evalcache import ResultSpec
 
 from zencad._native.shape import Shape as ResolvedShape
 from zencad.operation import (
+    keyword_aliases,
     operation,
     resolve_context,
 )
@@ -58,6 +59,7 @@ class PipeTransition(Enum):
     returns=Shape,
     operation_id="zencad.geom.shape.extrude",
     operation_version="1",
+    aliases={"shp": "shape"},
 )
 def extrude(
     shape: Shape,
@@ -78,6 +80,7 @@ def extrude(
     )
 
 
+@keyword_aliases(shp="shape")
 def linear_extrude(
     shape: Shape,
     vec: Vector3 | Sequence[float] | float,
@@ -93,6 +96,7 @@ def linear_extrude(
     returns=Shape,
     operation_id="zencad.geom.shape.revol",
     operation_version="1",
+    aliases={"shp": "shape"},
 )
 def revol(
     shape: Shape,
@@ -161,6 +165,7 @@ def loft(
     select_result=_loft_result_spec,
     operation_id="zencad.geom.loft",
     operation_version="2",
+    aliases={"arr": "sections"},
 )
 def loft(
     sections: Sequence[Edge | Wire],
@@ -380,10 +385,10 @@ def pipe_shell(
     return Solid(resolved) if solid else Shell(resolved)
 
 
+@keyword_aliases(proto="profile")
 def sweep(
     profile: Edge | Wire,
     path: Edge | Wire,
-    /,
     *,
     frenet: bool = False,
 ) -> Solid:
@@ -397,6 +402,7 @@ def sweep(
     returns=Solid,
     operation_id="zencad.geom.revol2",
     operation_version="1",
+    aliases={"nparts": "parts"},
 )
 def revol2(
     profile: Shape | None = None,
@@ -408,7 +414,10 @@ def revol2(
     yaw: Interval | Sequence[float] = (0, 2 * math.pi),
     roll: Interval | Sequence[float] = (0, 0),
     parts: int | None = None,
+    sects: Literal[False] = False,
 ) -> Solid:
+    if sects is not False:
+        raise TypeError("revol2 returns a Solid. Use rotate_array2(array=True) for sections")
     if profile is None:
         raise TypeError("revol2 requires profile")
     if r is not None:

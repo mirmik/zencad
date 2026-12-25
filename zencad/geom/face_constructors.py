@@ -10,6 +10,7 @@ from evalcache import ResultSpec
 
 from zencad._native.shape import Shape as ResolvedShape
 from zencad.operation import (
+    keyword_aliases,
     operation,
     resolve_context,
     using_context,
@@ -123,6 +124,7 @@ def polygon(points: Sequence[Point3], wire: Literal[True]) -> Wire: ...
 def polygon(points: Sequence[Point3], wire: bool) -> Face | Wire: ...
 
 
+@keyword_aliases(pnts="points")
 def polygon(
     points: Sequence[Point3],
     wire: bool = False,
@@ -368,6 +370,7 @@ def circle(
     select_result=_circle_result_spec,
     operation_id="zencad.geom.face.circle",
     operation_version="1",
+    aliases={"radius": "r"},
 )
 def circle(
     r: float,
@@ -453,8 +456,9 @@ def ellipse(
     returns=Face,
     operation_id="zencad.geom.face.fill",
     operation_version="1",
+    aliases={"shp": "shapes"},
 )
-def fill(shapes: Edge | Wire | Sequence[Edge | Wire], /) -> Face:
+def fill(shapes: Edge | Wire | Sequence[Edge | Wire]) -> Face:
     values = _require_wire_parts(shapes, "fill")
     return Face(ops.fill_wires(tuple(value._legacy() for value in values)))
 
@@ -497,8 +501,9 @@ def interpolate2(
     returns=Face,
     operation_id="zencad.geom.face.fix",
     operation_version="1",
+    aliases={"shp": "shape"},
 )
-def fix_face(shape: Face, /) -> Face:
+def fix_face(shape: Face) -> Face:
     if not isinstance(shape, Face):
         raise TypeError("fix_face expects Face")
     return Face(ops.fix_face(shape._legacy()))
@@ -519,8 +524,9 @@ def infplane() -> Face:
     returns=Face,
     operation_id="zencad.geom.face.ruled",
     operation_version="1",
+    aliases={"a": "first", "b": "second"},
 )
-def ruled(first: Edge, second: Edge, /) -> Face:
+def ruled(first: Edge, second: Edge) -> Face:
     if not isinstance(first, Edge) or not isinstance(second, Edge):
         raise TypeError("ruled expects two Edge values")
     return Face(ops.ruled_face(first._legacy(), second._legacy()))

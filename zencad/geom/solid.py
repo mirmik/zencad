@@ -191,7 +191,7 @@ def halfspace() -> Solid:
     operation_id="zencad.geom.make_solid",
     operation_version="1",
 )
-def make_solid(shells: Shell | Sequence[Shell], /) -> Solid:
+def make_solid(shells: Shell | Sequence[Shell]) -> Solid:
     values = _require_shells(shells, "make_solid")
     builder = BRepBuilderAPI_MakeSolid()
     for shell in values:

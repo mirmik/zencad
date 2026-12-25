@@ -19,6 +19,26 @@ The signature snapshot also accounts for `SliceResult` becoming a collection
 instead of a fixed `(lower, upper)` pair. A plane that does not cut the solid
 leaves a one-element result.
 
+## Geometry keyword compatibility
+
+The public functions accept 1.1 argument names alongside the current names.
+For example, `segment(a=p, b=q)`, `union(lst=parts)`, `fillet(body, r=1)`,
+`near_edge(shp=body, pnt=(1, 0, 0))` and `rotateZ(a=angle)` retain their 1.1
+spellings. Supplying two values for the same argument raises `TypeError`.
+Signatures and static annotations show the canonical names. The aliases are
+accepted at runtime.
+
+Use the `aliases` mapping on a domain operation for renamed arguments.
+The operation resolves these names before selecting a result type and
+building a cache key. Ordinary functions use `@keyword_aliases`.
+`utest/typed_legacy_keywords_test.py` compares results in both evaluation
+modes and checks that positional and legacy calls can share a cache.
+
+The typed result contracts still apply. `triangulate` accepts a face and
+returns mesh data. Use `to_mesh` for a whole solid. `revol2` accepts
+`nparts` for `parts` and produces a solid. Use `rotate_array2(array=True)`
+to construct individual profiles instead of the old `sects=True` mode.
+
 ## Compatibility promise
 
 The public cutover, completed on 2026-09-02, does not reduce ZenCad's intentionally supported geometry

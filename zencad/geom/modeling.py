@@ -13,6 +13,7 @@ from zencad._native.validation import (
     ValidationReport,
 )
 from zencad.operation import (
+    keyword_aliases,
     operation,
     resolve_context,
 )
@@ -42,7 +43,7 @@ from .topology import (
     Vertex,
     Wire,
 )
-from .values import Point3, Point3Input, Vector3
+from .values import Point3, Point3Input, Vector3, point3
 
 
 DraftPlaneInput = (
@@ -52,7 +53,7 @@ DraftPlaneInput = (
         Vector3 | Sequence[float],
     ]
 )
-PointReference = Point3 | Vertex
+PointReference = Point3Input | Vertex
 RoundedReference = PointReference | Edge
 ShapeModelT = TypeVar("ShapeModelT", bound=Shape)
 VALIDATION_REPORT_SPEC = ResultSpec.for_type(
@@ -94,12 +95,12 @@ def _rounded_values(
     returns=Shape,
     operation_id="zencad.geom.shape.fillet",
     operation_version="1",
+    aliases={"shp": "shape", "r": "radius", "refs": "references"},
 )
 def fillet(
     shape: Shape,
     radius: float,
     references: Iterable[RoundedReference] | None = None,
-    /,
 ) -> Shape:
     return Shape(
         ops.fillet_shape(*_rounded_values(shape, radius, references, "fillet"))
@@ -111,12 +112,12 @@ def fillet(
     returns=Shape,
     operation_id="zencad.geom.shape.chamfer",
     operation_version="1",
+    aliases={"shp": "shape", "r": "radius", "refs": "references"},
 )
 def chamfer(
     shape: Shape,
     radius: float,
     references: Iterable[RoundedReference] | None = None,
-    /,
 ) -> Shape:
     return Shape(
         ops.chamfer_shape(*_rounded_values(shape, radius, references, "chamfer"))
@@ -128,12 +129,12 @@ def chamfer(
     returns=Face,
     operation_id="zencad.geom.shape.fillet2d",
     operation_version="1",
+    aliases={"shp": "shape", "r": "radius", "refs": "references"},
 )
 def fillet2d(
     shape: Face,
     radius: float,
     references: Sequence[Point3Input | Vertex] | None = None,
-    /,
 ) -> Face:
     _require_face(shape, "fillet2d")
     return Face(
@@ -146,12 +147,12 @@ def fillet2d(
     returns=Face,
     operation_id="zencad.geom.shape.chamfer2d",
     operation_version="1",
+    aliases={"shp": "shape", "r": "radius", "refs": "references"},
 )
 def chamfer2d(
     shape: Face,
     radius: float,
     references: Sequence[Point3Input | Vertex] | None = None,
-    /,
 ) -> Face:
     _require_face(shape, "chamfer2d")
     return Face(
@@ -211,30 +212,31 @@ def _resolved_draft_plane(neutral: DraftPlaneInput | None) -> object:
 
 
 @overload
-def restore_shapetype(shape: Solid, /) -> Solid: ...
+def restore_shapetype(shape: Solid) -> Solid: ...
 
 
 @overload
-def restore_shapetype(shape: Shell, /) -> Shell: ...
+def restore_shapetype(shape: Shell) -> Shell: ...
 
 
 @overload
-def restore_shapetype(shape: Face, /) -> Face: ...
+def restore_shapetype(shape: Face) -> Face: ...
 
 
 @overload
-def restore_shapetype(shape: Wire, /) -> Wire: ...
+def restore_shapetype(shape: Wire) -> Wire: ...
 
 
 @overload
-def restore_shapetype(shape: Edge, /) -> Edge: ...
+def restore_shapetype(shape: Edge) -> Edge: ...
 
 
 @overload
-def restore_shapetype(shape: Shape, /) -> Shape: ...
+def restore_shapetype(shape: Shape) -> Shape: ...
 
 
-def restore_shapetype(shape: Shape, /) -> Shape:
+@keyword_aliases(shp="shape")
+def restore_shapetype(shape: Shape) -> Shape:
     """Recover a precise topology handle when exactly one subtype exists."""
 
     _require_shape(shape, "restore_shapetype")
@@ -285,7 +287,6 @@ def _sew_shell(
 def sew(
     shapes: Sequence[Edge | Wire],
     sort: bool = True,
-    /,
 ) -> Wire: ...
 
 
@@ -293,14 +294,13 @@ def sew(
 def sew(
     shapes: Sequence[Face | Shell],
     sort: bool = True,
-    /,
 ) -> Shell: ...
 
 
+@keyword_aliases(lst="shapes")
 def sew(
     shapes: Sequence[Edge | Wire] | Sequence[Face | Shell],
     sort: bool = True,
-    /,
 ) -> Wire | Shell:
     _require_bool(sort, "sew sort")
     if isinstance(shapes, (str, bytes)) or not isinstance(shapes, Sequence):
@@ -320,8 +320,9 @@ def sew(
     returns=Shape,
     operation_id="zencad.geom.shape.offset",
     operation_version="1",
+    aliases={"shp": "shape", "off": "distance"},
 )
-def offset(shape: Shape, distance: float, /) -> Shape:
+def offset(shape: Shape, distance: float) -> Shape:
     _require_shape(shape, "offset")
     return Shape(ops.offset_shape(shape._legacy(), distance))
 
@@ -331,6 +332,7 @@ def offset(shape: Shape, distance: float, /) -> Shape:
     returns=Solid,
     operation_id="zencad.geom.solid.thicksolid",
     operation_version="1",
+    aliases={"proto": "shape"},
 )
 def thicksolid(
     shape: Solid,
@@ -371,8 +373,9 @@ def thicksolid(
     returns=Solid,
     operation_id="zencad.geom.solid.shapefix",
     operation_version="1",
+    aliases={"shp": "shape"},
 )
-def shapefix_solid(shape: Solid, /) -> Solid:
+def shapefix_solid(shape: Solid) -> Solid:
     _require_solid(shape, "shapefix_solid")
     return Solid(ops.shapefix_solid_shape(shape._legacy()))
 
@@ -394,39 +397,39 @@ def _shape_result_spec(
 
 
 @overload
-def unify(shape: Solid, /) -> Solid: ...
+def unify(shape: Solid) -> Solid: ...
 
 
 @overload
-def unify(shape: Shell, /) -> Shell: ...
+def unify(shape: Shell) -> Shell: ...
 
 
 @overload
-def unify(shape: Face, /) -> Face: ...
+def unify(shape: Face) -> Face: ...
 
 
 @overload
-def unify(shape: Wire, /) -> Wire: ...
+def unify(shape: Wire) -> Wire: ...
 
 
 @overload
-def unify(shape: Edge, /) -> Edge: ...
+def unify(shape: Edge) -> Edge: ...
 
 
 @overload
-def unify(shape: Vertex, /) -> Vertex: ...
+def unify(shape: Vertex) -> Vertex: ...
 
 
 @overload
-def unify(shape: CompSolid, /) -> CompSolid: ...
+def unify(shape: CompSolid) -> CompSolid: ...
 
 
 @overload
-def unify(shape: Compound, /) -> Compound: ...
+def unify(shape: Compound) -> Compound: ...
 
 
 @overload
-def unify(shape: Shape, /) -> Shape: ...
+def unify(shape: Shape) -> Shape: ...
 
 
 @operation(
@@ -435,8 +438,9 @@ def unify(shape: Shape, /) -> Shape: ...
     select_result=_shape_result_spec,
     operation_id="zencad.geom.shape.unify",
     operation_version="1",
+    aliases={"proto": "shape"},
 )
-def unify(shape: Shape, /) -> Shape:
+def unify(shape: Shape) -> Shape:
     _require_shape(shape, "unify")
     return type(shape)(ops.unify_shape(shape._legacy()))
 
@@ -601,8 +605,9 @@ def heal(
     returns=Vertex,
     operation_id="zencad.geom.shape.near_vertex",
     operation_version="1",
+    aliases={"shp": "shape", "pnt": "point"},
 )
-def near_vertex(shape: Shape, point: Point3, /) -> Vertex:
+def near_vertex(shape: Shape, point: Point3Input) -> Vertex:
     resolved_shape, resolved_point = _near_values(shape, point, "vertex")
     return Vertex(ops.near_vertex(resolved_shape, resolved_point))
 
@@ -613,8 +618,9 @@ def near_vertex(shape: Shape, point: Point3, /) -> Vertex:
     operation_id="zencad.geom.shape.near_edge",
     cacheable=False,
     operation_version="1",
+    aliases={"shp": "shape", "pnt": "point"},
 )
-def near_edge(shape: Shape, point: Point3, /) -> Edge:
+def near_edge(shape: Shape, point: Point3Input) -> Edge:
     resolved_shape, resolved_point = _near_values(shape, point, "edge")
     return Edge(ops.near_edge(resolved_shape, resolved_point))
 
@@ -625,8 +631,9 @@ def near_edge(shape: Shape, point: Point3, /) -> Edge:
     operation_id="zencad.geom.shape.near_wire",
     cacheable=False,
     operation_version="1",
+    aliases={"shp": "shape", "pnt": "point"},
 )
-def near_wire(shape: Shape, point: Point3, /) -> Wire:
+def near_wire(shape: Shape, point: Point3Input) -> Wire:
     resolved_shape, resolved_point = _near_values(shape, point, "wire")
     return Wire(ops.near_wire(resolved_shape, resolved_point))
 
@@ -637,8 +644,9 @@ def near_wire(shape: Shape, point: Point3, /) -> Wire:
     operation_id="zencad.geom.shape.near_face",
     cacheable=False,
     operation_version="1",
+    aliases={"shp": "shape", "pnt": "point"},
 )
-def near_face(shape: Shape, point: Point3, /) -> Face:
+def near_face(shape: Shape, point: Point3Input) -> Face:
     resolved_shape, resolved_point = _near_values(shape, point, "face")
     return Face(ops.near_face(resolved_shape, resolved_point))
 
@@ -649,8 +657,9 @@ def near_face(shape: Shape, point: Point3, /) -> Face:
     operation_id="zencad.geom.shape.near_shell",
     cacheable=False,
     operation_version="1",
+    aliases={"shp": "shape", "pnt": "point"},
 )
-def near_shell(shape: Shape, point: Point3, /) -> Shell:
+def near_shell(shape: Shape, point: Point3Input) -> Shell:
     resolved_shape, resolved_point = _near_values(shape, point, "shell")
     return Shell(ops.near_shell(resolved_shape, resolved_point))
 
@@ -661,8 +670,9 @@ def near_shell(shape: Shape, point: Point3, /) -> Shell:
     operation_id="zencad.geom.shape.near_solid",
     cacheable=False,
     operation_version="1",
+    aliases={"shp": "shape", "pnt": "point"},
 )
-def near_solid(shape: Shape, point: Point3, /) -> Solid:
+def near_solid(shape: Shape, point: Point3Input) -> Solid:
     resolved_shape, resolved_point = _near_values(shape, point, "solid")
     return Solid(ops.near_solid(resolved_shape, resolved_point))
 
@@ -673,8 +683,9 @@ def near_solid(shape: Shape, point: Point3, /) -> Solid:
     operation_id="zencad.geom.shape.near_compsolid",
     cacheable=False,
     operation_version="1",
+    aliases={"shp": "shape", "pnt": "point"},
 )
-def near_compsolid(shape: Shape, point: Point3, /) -> CompSolid:
+def near_compsolid(shape: Shape, point: Point3Input) -> CompSolid:
     resolved_shape, resolved_point = _near_values(shape, point, "compsolid")
     return CompSolid(ops.near_compsolid(resolved_shape, resolved_point))
 
@@ -685,29 +696,33 @@ def near_compsolid(shape: Shape, point: Point3, /) -> CompSolid:
     operation_id="zencad.geom.shape.near_compound",
     cacheable=False,
     operation_version="1",
+    aliases={"shp": "shape", "pnt": "point"},
 )
-def near_compound(shape: Shape, point: Point3, /) -> Compound:
+def near_compound(shape: Shape, point: Point3Input) -> Compound:
     resolved_shape, resolved_point = _near_values(shape, point, "compound")
     return Compound(ops.near_compound(resolved_shape, resolved_point))
 
 
+@keyword_aliases(pnt="point", crv="target")
 def project_point_on_curve(
-    point: Point3,
+    point: Point3 | Sequence[float],
     target: Curve | Edge,
-    /,
 ) -> CurveProjection:
-    if not isinstance(point, Point3):
-        raise TypeError("project_point_on_curve point must be Point3")
     if not isinstance(target, (Curve, Edge)):
         raise TypeError("project_point_on_curve target must be Curve or Edge")
-    resolve_context(point, target)
+    context = resolve_context(point, target)
+    if not isinstance(point, Point3):
+        if not isinstance(point, Sequence) or isinstance(point, (str, bytes)):
+            raise TypeError("project_point_on_curve point must be Point3 or coordinates")
+        point = context.call(point3, point)
     curve = target.curve() if isinstance(target, Edge) else target
     parameter = curve.lower_distance_parameter(point)
     projected = curve.point(parameter)
     return CurveProjection(projected, parameter, (projected - point).length())
 
 
-def project(point: Point3, target: Curve | Edge, /) -> CurveProjection:
+@keyword_aliases(pnt="point", tgt="target")
+def project(point: Point3 | Sequence[float], target: Curve | Edge) -> CurveProjection:
     return project_point_on_curve(point, target)
 
 

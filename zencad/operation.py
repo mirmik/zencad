@@ -297,6 +297,31 @@ def _handle_type_namespace() -> dict[str, type[object]]:
     return result
 
 
+def _rename_keywords(kwargs: dict[str, Any], aliases: Mapping[str, str]) -> None:
+    for old, current in aliases.items():
+        if old in kwargs:
+            if current in kwargs:
+                raise TypeError(f"{old} and {current} cannot both be provided")
+            kwargs[current] = kwargs.pop(old)
+
+
+def keyword_aliases(
+    **aliases: str,
+) -> Callable[[Callable[P, PublicT]], Callable[P, PublicT]]:
+    """Keep earlier keyword spellings on ordinary Python entry points."""
+
+    def decorate(function: Callable[P, PublicT]) -> Callable[P, PublicT]:
+        @functools.wraps(function)
+        def wrapped(*args: P.args, **kwargs: P.kwargs) -> PublicT:
+            if kwargs:
+                _rename_keywords(kwargs, aliases)
+            return function(*args, **kwargs)
+
+        return wrapped
+
+    return decorate
+
+
 class DomainOperation(Generic[P, ResolvedT, PublicT]):
     """A typed ZenCad adapter around one reusable EvalCache operation."""
 
@@ -315,6 +340,7 @@ class DomainOperation(Generic[P, ResolvedT, PublicT]):
         operation_version: str | None,
         cacheable: bool,
         fold_literals: bool,
+        aliases: Mapping[str, str] | None = None,
     ) -> None:
         self.function = function
         self.backend = evalcache.operation(
@@ -327,19 +353,21 @@ class DomainOperation(Generic[P, ResolvedT, PublicT]):
         self.returns = returns
         self.select_result = select_result
         self.fold_literals = fold_literals
+        self._aliases = aliases
+        self._signature = inspect.signature(function)
         self._type_hints: Mapping[str, object] | None = None
         functools.update_wrapper(self, function)
         if isinstance(returns, type):
             self.__annotations__ = dict(getattr(function, "__annotations__", {}))
             self.__annotations__["return"] = returns
-            self.__signature__ = inspect.signature(function).replace(
+            self.__signature__ = self._signature.replace(
                 return_annotation=returns
             )
 
     def _execute(self, *args: object, **kwargs: object) -> ResolvedT:
         """Run an ordinary implementation and expose its resolved cache value."""
 
-        bound = inspect.signature(self.function).bind(*args, **kwargs)
+        bound = self._signature.bind(*args, **kwargs)
         if self._type_hints is None:
             self._type_hints = get_type_hints(
                 self.function,
@@ -348,7 +376,7 @@ class DomainOperation(Generic[P, ResolvedT, PublicT]):
             )
         for name, value in tuple(bound.arguments.items()):
             annotation = self._type_hints.get(name, inspect.Parameter.empty)
-            parameter = inspect.signature(self.function).parameters[name]
+            parameter = self._signature.parameters[name]
             if parameter.kind is inspect.Parameter.VAR_POSITIONAL:
                 bound.arguments[name] = tuple(
                     _rehydrate(annotation, item)
@@ -378,6 +406,12 @@ class DomainOperation(Generic[P, ResolvedT, PublicT]):
         return functools.partial(self.__call__, instance)
 
     def __call__(self, *args: P.args, **kwargs: P.kwargs) -> PublicT:
+        if self._aliases and kwargs:
+            # Canonicalize before result selection and hashing. In particular,
+            # selectors such as unify inspect the first positional handle.
+            _rename_keywords(kwargs, self._aliases)
+            bound = self._signature.bind(*args, **kwargs)
+            args, kwargs = bound.args, bound.kwargs
         stable_args = tuple(_stabilize_argument(value) for value in args)
         stable_kwargs = {
             name: _stabilize_argument(value) for name, value in kwargs.items()
@@ -444,8 +478,12 @@ def operation(
     operation_version: str | None = "1",
     cacheable: bool = True,
     fold_literals: bool = False,
+    aliases: Mapping[str, str] | None = None,
 ) -> Callable[[Callable[P, PublicT]], Callable[P, PublicT]]:
-    """Adapt a configured EvalCache operation to a ZenCad domain handle."""
+    """Adapt a configured EvalCache operation to a ZenCad domain handle.
+
+    Map legacy keyword names to implementation parameters with ``aliases``.
+    """
 
     def decorate(
         implementation: Callable[P, PublicT],
@@ -459,6 +497,7 @@ def operation(
             operation_version=operation_version,
             cacheable=cacheable,
             fold_literals=fold_literals,
+            aliases=aliases,
         )
         return cast(Callable[P, PublicT], adapter)
 
@@ -469,6 +508,7 @@ __all__ = [
     "COERCE_ARGUMENT",
     "DomainOperation",
     "execution_context",
+    "keyword_aliases",
     "operation",
     "resolve_context",
     "using_context",

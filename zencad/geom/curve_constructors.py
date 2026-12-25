@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import cast
 
-from zencad.operation import operation
+from zencad.operation import keyword_aliases, operation
 from zencad.occ_compat import confusion
 
 from . import _curve_operations as curve_ops
@@ -22,8 +22,9 @@ from .values import Point2, Point3, Point3Input, Vector3, Vector3Input
     returns=Curve,
     operation_id="zencad.geom.line",
     operation_version="1",
+    aliases={"pnt": "origin", "dir": "direction"},
 )
-def line(origin: Point3Input, direction: Vector3Input, /) -> Curve:
+def line(origin: Point3Input, direction: Vector3Input) -> Curve:
     if not isinstance(origin, Point3):
         raise TypeError("line origin must be Point3")
     if not isinstance(direction, Vector3):
@@ -112,6 +113,7 @@ def bezier_curve(
     )
 
 
+@keyword_aliases(poles="pnts")
 def bezier(
     pnts: Sequence[Point3Input],
     weights: Sequence[float] | None = None,
@@ -189,11 +191,11 @@ def bspline(
     returns=Edge,
     operation_id="zencad.geom.make_edge",
     operation_version="1",
+    aliases={"crv": "curve"},
 )
 def make_edge(
     curve: Curve,
     interval: Interval | Sequence[float] | None = None,
-    /,
 ) -> Edge:
     if not isinstance(curve, Curve):
         raise TypeError("make_edge expects Curve")
@@ -211,7 +213,7 @@ def make_edge(
     operation_id="zencad.geom.circle_arc",
     operation_version="1",
 )
-def circle_arc(p1: Point3Input, p2: Point3Input, p3: Point3Input, /) -> Edge:
+def circle_arc(p1: Point3Input, p2: Point3Input, p3: Point3Input) -> Edge:
     points = _require_points((p1, p2, p3), minimum=3, name="circle_arc")
     return Edge(topology_ops.circle_arc(*(point._resolved() for point in points)))
 
@@ -367,8 +369,9 @@ def trim_curve2(
     returns=Edge,
     operation_id="zencad.geom.segment",
     operation_version="1",
+    aliases={"a": "start", "b": "end"},
 )
-def segment(start: Point3Input, end: Point3Input, /) -> Edge:
+def segment(start: Point3Input, end: Point3Input) -> Edge:
     points = _require_points((start, end), minimum=2, name="segment")
     return Edge(topology_ops.segment(*(point._resolved() for point in points)))
 
@@ -378,10 +381,10 @@ def segment(start: Point3Input, end: Point3Input, /) -> Edge:
     returns=Wire,
     operation_id="zencad.geom.polysegment",
     operation_version="1",
+    aliases={"pnts": "points"},
 )
 def polysegment(
     points: Sequence[Point3Input],
-    /,
     *,
     closed: bool = False,
 ) -> Wire:

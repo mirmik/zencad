@@ -193,6 +193,13 @@ ShapeKind = Literal[
 ]
 
 
+def _query_point(point: Point3) -> Point3:
+    """Shape methods require a typed point, unlike the 1.x root functions."""
+    if not isinstance(point, Point3):
+        raise TypeError("nearest topology methods expect Point3")
+    return point
+
+
 class Shape(Handle[ResolvedShape]):
     """A non-null topological shape with a hidden resolved value or graph."""
 
@@ -902,42 +909,42 @@ class Shape(Handle[ResolvedShape]):
     def near_vertex(self, point: Point3, /) -> Vertex:
         from .modeling import near_vertex
 
-        return near_vertex(self, point)
+        return near_vertex(self, _query_point(point))
 
     def near_edge(self, point: Point3, /) -> Edge:
         from .modeling import near_edge
 
-        return near_edge(self, point)
+        return near_edge(self, _query_point(point))
 
     def near_wire(self, point: Point3, /) -> Wire:
         from .modeling import near_wire
 
-        return near_wire(self, point)
+        return near_wire(self, _query_point(point))
 
     def near_face(self, point: Point3, /) -> Face:
         from .modeling import near_face
 
-        return near_face(self, point)
+        return near_face(self, _query_point(point))
 
     def near_shell(self, point: Point3, /) -> Shell:
         from .modeling import near_shell
 
-        return near_shell(self, point)
+        return near_shell(self, _query_point(point))
 
     def near_solid(self, point: Point3, /) -> Solid:
         from .modeling import near_solid
 
-        return near_solid(self, point)
+        return near_solid(self, _query_point(point))
 
     def near_compsolid(self, point: Point3, /) -> CompSolid:
         from .modeling import near_compsolid
 
-        return near_compsolid(self, point)
+        return near_compsolid(self, _query_point(point))
 
     def near_compound(self, point: Point3, /) -> Compound:
         from .modeling import near_compound
 
-        return near_compound(self, point)
+        return near_compound(self, _query_point(point))
 
     def edges(self) -> ShapeList[Edge]:
         return self._topology_query(

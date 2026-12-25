@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
-from functools import wraps
+from collections.abc import Mapping
 import math
 from os import PathLike
 from pathlib import Path
-from typing import BinaryIO, ParamSpec, TypeVar
+from typing import BinaryIO
 
 import evalcache
 from OCP.TopoDS import TopoDS_Shape
@@ -21,7 +20,7 @@ from zencad.convert.export import (
 from zencad.convert.svg import SvgReader, shape_to_svg_string
 from zencad._native.shape import Shape as ResolvedShape
 from zencad.occ_compat import read_brep, write_brep
-from zencad.operation import resolve_context
+from zencad.operation import keyword_aliases, resolve_context
 
 from .topology import Shape
 from .values import Number
@@ -31,23 +30,6 @@ def _require_shape(value: object, name: str) -> Shape:
     if not isinstance(value, Shape):
         raise TypeError(f"{name} expects Shape")
     return value
-
-
-_P = ParamSpec("_P")
-_T = TypeVar("_T")
-
-
-def _accept_model_keyword(function: Callable[_P, _T]) -> Callable[_P, _T]:
-    """Accept the 1.x model keyword alongside the 2.x shape spelling."""
-    @wraps(function)
-    def wrapped(*args: _P.args, **kwargs: _P.kwargs) -> _T:
-        if "model" in kwargs:
-            if "shape" in kwargs:
-                raise TypeError("model and shape cannot both be provided")
-            kwargs["shape"] = kwargs.pop("model")
-        return function(*args, **kwargs)
-
-    return wrapped
 
 
 def to_brep(model: Shape, path: str | PathLike[str]) -> None:
@@ -153,7 +135,7 @@ def export_3mf(
     )
 
 
-@_accept_model_keyword
+@keyword_aliases(model="shape")
 def to_svg_string(
     shape: Shape,
     color: object = (0, 0, 0),
@@ -171,7 +153,7 @@ def to_svg_string(
     )
 
 
-@_accept_model_keyword
+@keyword_aliases(model="shape")
 def to_svg(
     shape: Shape,
     path: str | PathLike[str],
