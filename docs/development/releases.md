@@ -6,6 +6,12 @@ Choose **Actions → Release → Run workflow** on the branch to test, or run
 `gh workflow run release.yml --ref master`. A manual run always skips both
 publish jobs, even when the selected ref is a tag.
 
+When branch CI is already testing the same commit, use the optional
+`quick` checkbox or add `-f quick=true` to the command. This keeps both
+standalone builds, all archive tests, the wheel and sdist build, and the
+Linux package checks. The headless, upgrade and Windows/macOS GUI matrices
+run in branch CI. Tag pushes always run all three matrices before publishing.
+
 The workflow checks version consistency and runs the same Python package
 matrix as branch CI. In parallel it builds standalone applications on
 Windows x86-64 and Linux x86-64. The Linux tests run the extracted tar.gz

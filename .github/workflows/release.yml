@@ -2,6 +2,11 @@ name: Release
 
 on:
   workflow_dispatch:
+    inputs:
+      quick:
+        description: Skip the three Python matrices already running on the branch
+        type: boolean
+        default: false
   push:
     tags: ["v*.*.*"]
 
@@ -35,6 +40,8 @@ jobs:
   python:
     needs: version
     uses: ./.github/workflows/python-package.yml
+    with:
+      quick: ${{ github.event_name == 'workflow_dispatch' && inputs.quick }}
 
   linux:
     needs: version

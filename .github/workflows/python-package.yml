@@ -2,6 +2,10 @@ name: Python package
 
 on:
   workflow_call:
+    inputs:
+      quick:
+        type: boolean
+        default: false
   push:
     branches: [master, dev]
   pull_request:
@@ -32,6 +36,7 @@ jobs:
           path: dist/*
 
   headless-matrix:
+    if: github.event_name != 'workflow_dispatch' || !inputs.quick
     needs: build-distributions
     strategy:
       fail-fast: false
@@ -93,6 +98,7 @@ jobs:
         run: python "${{ github.workspace }}/utest/installed_wheel_smoke.py"
 
   upgrade-smoke:
+    if: github.event_name != 'workflow_dispatch' || !inputs.quick
     needs: build-distributions
     strategy:
       fail-fast: false
@@ -246,6 +252,7 @@ jobs:
         run: xvfb-run -a python "${{ github.workspace }}/utest/gui_mainwindow_sigint_smoke.py"
 
   gui-windows-macos:
+    if: github.event_name != 'workflow_dispatch' || !inputs.quick
     needs: build-distributions
     env:
       # Both Intel and ARM hosted Macs can lack accelerated OpenGL.
