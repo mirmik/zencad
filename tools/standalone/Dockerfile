@@ -13,5 +13,5 @@ ENV PATH="/opt/venv/bin:${PATH}"
 WORKDIR /src
 COPY pyproject.toml README.md LICENSE.txt ./
 COPY zencad ./zencad
-COPY tools/standalone/constraints-linux.txt /tmp/constraints.txt
+COPY tools/standalone/constraints.txt /tmp/constraints.txt
 RUN pip install -c /tmp/constraints.txt '.[gui,examples]' pyinstaller

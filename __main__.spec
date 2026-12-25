@@ -7,6 +7,13 @@ root = Path(SPECPATH)
 datas = collect_data_files("zencad", include_py_files=True)
 # Keep installed dependency versions and their bundled license notices.
 datas += copy_metadata("zencad", recursive=True)
+binaries = []
+if sys.platform == "win32":
+    # OCP.__init__ registers this directory beside the OCP package.
+    from PyInstaller.utils.hooks import collect_delvewheel_libs_directory
+    datas, binaries = collect_delvewheel_libs_directory(
+        "OCP", libdir_name="cadquery_ocp_novtk.libs", datas=datas, binaries=binaries,
+    )
 hiddenimports = ["PyQt5.QtTest", "unittest.mock"]
 hiddenimports += collect_submodules("OpenGL.platform")
 hiddenimports += collect_submodules("OpenGL.arrays")
@@ -25,6 +32,7 @@ a = Analysis(
     [str(root / "tools/standalone/entry.py")],
     pathex=[str(root)],
     datas=datas,
+    binaries=binaries,
     hiddenimports=hiddenimports,
     excludes=["tkinter", "matplotlib", "IPython", "pytest"],
 )

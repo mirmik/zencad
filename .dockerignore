@@ -6,6 +6,6 @@
 !zencad/**
 !tools/
 !tools/standalone/
-!tools/standalone/constraints-linux.txt
+!tools/standalone/constraints.txt
 **/__pycache__
 **/*.pyc

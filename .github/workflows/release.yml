@@ -1,0 +1,173 @@
+name: Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.validate.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Check package, runtime and tag versions
+        id: validate
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            version=$(python tools/release_version.py --tag "$GITHUB_REF_NAME")
+          else
+            version=$(python tools/release_version.py)
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  python:
+    needs: version
+    uses: ./.github/workflows/python-package.yml
+
+  linux:
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      ZENCAD_SOURCE_REVISION: ${{ github.sha }}
+      VERSION: ${{ needs.version.outputs.version }}
+      LIBGL_ALWAYS_SOFTWARE: "1"
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build AppImage and tar.gz on Ubuntu 22.04
+        run: sh tools/build_standalone_linux.sh
+      - name: Verify both packaged applications under Xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1 libgl1-mesa-dri
+          (cd standalone-dist && sha256sum --check SHA256SUMS)
+          base="standalone-dist/ZenCad-$VERSION-linux-x86_64"
+          tar -xzf "$base.tar.gz" -C "$RUNNER_TEMP"
+          xvfb-run -a python3 utest/frozen_smoke.py "$RUNNER_TEMP/ZenCad/ZenCad"
+          xvfb-run -a python3 utest/frozen_smoke.py "$base.AppImage" --extract-and-run
+      - uses: actions/upload-artifact@v7
+        with:
+          name: standalone-linux
+          path: |
+            standalone-dist/*.AppImage
+            standalone-dist/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      ZENCAD_SOURCE_REVISION: ${{ github.sha }}
+      VERSION: ${{ needs.version.outputs.version }}
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.10"
+          architecture: x64
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            tools/standalone/constraints.txt
+      - name: Install pinned standalone dependencies
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -c tools/standalone/constraints.txt ".[gui,examples]" pyinstaller
+          python -m pip check
+      - name: Build portable Windows ZIP
+        run: python tools/build_standalone_windows.py
+      - name: Exercise packaged CLI, native bindings and Qt without a GPU
+        run: |
+          python -m zipfile -e "standalone-dist/ZenCad-$env:VERSION-windows-x86_64.zip" "$env:RUNNER_TEMP"
+          python utest/frozen_smoke.py "$env:RUNNER_TEMP/ZenCad/ZenCad.exe" --headless
+      - uses: actions/upload-artifact@v7
+        with:
+          name: standalone-windows
+          path: standalone-dist/*.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  verify:
+    needs: [version, python, linux, windows]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: zencad-distributions
+          path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: standalone-*
+          merge-multiple: true
+          path: release
+      - name: Verify release files and write checksums
+        run: |
+          test -s "dist/zencad-$VERSION-py3-none-any.whl"
+          test -s "dist/zencad-$VERSION.tar.gz"
+          cd release
+          sha256sum "ZenCad-$VERSION-linux-x86_64.AppImage" \
+            "ZenCad-$VERSION-linux-x86_64.tar.gz" \
+            "ZenCad-$VERSION-windows-x86_64.zip" > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: standalone-checksums
+          path: release/SHA256SUMS
+          if-no-files-found: error
+
+  publish-pypi:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: zencad-distributions
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+
+  publish-github:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [version, publish-pypi]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: standalone-*
+          merge-multiple: true
+          path: release
+      - name: Publish the tested standalone files
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          sha256sum --check SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --generate-notes --title "ZenCad $VERSION" \
+            "ZenCad-$VERSION-linux-x86_64.AppImage" \
+            "ZenCad-$VERSION-linux-x86_64.tar.gz" \
+            "ZenCad-$VERSION-windows-x86_64.zip" SHA256SUMS

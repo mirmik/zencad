@@ -126,10 +126,12 @@ and is not sufficient to launch the GUI.
 
 Release status
 --------------
-ZenCad 2.0.0 is published on PyPI. Native checks have passed on Linux, Windows
-and macOS. Linux standalone build and run instructions are in
-[tools/standalone/README.md](tools/standalone/README.md).
-Older standalone Windows downloads belong to ZenCad 1.
+Install ZenCad from [PyPI](https://pypi.org/project/zencad/) or download a
+Windows x86-64 ZIP or Linux x86-64 AppImage or tar.gz from
+[GitHub Releases](https://github.com/mirmik/zencad/releases/latest).
+See the [standalone instructions](tools/standalone/README.md) for running and
+building the bundles and the [release guide](docs/development/releases.md)
+for testing and publishing a new version with GitHub Actions.
 
 Source code
 ---------------

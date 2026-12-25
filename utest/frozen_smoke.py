@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test a Linux frozen executable outside the checkout (run under xvfb-run)."""
+"""Test a frozen executable outside the checkout (use xvfb-run on Linux)."""
 
 import argparse
 import json
@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
 
@@ -27,8 +28,10 @@ def main():
         environment.update(
             XDG_CONFIG_HOME=str(root / 'config'),
             ZENCAD_CACHE_DIR=str(root / 'cache'),
-            QT_QPA_PLATFORM='xcb',
+            PYTHONUTF8='1',
         )
+        if sys.platform == 'linux':
+            environment['QT_QPA_PLATFORM'] = 'xcb'
 
         def run(*arguments, timeout=120):
             result = subprocess.run(command + list(arguments), cwd=root,
@@ -55,6 +58,12 @@ from PIL import Image
 from skimage import measure, io
 assert sys.frozen
 assert Path(z.__file__).is_relative_to(sys._MEIPASS)
+if sys.platform == 'win32':
+    from OCP.WNT import WNT_Window
+    from PyQt5.QtWidgets import QApplication
+    from zencad.gui.mainwindow import MainWindow
+    app = QApplication([])
+    assert app.platformName() == 'windows'
 examples = Path(z.exampledir)
 assert len(list(examples.rglob('*.py'))) > 40
 mesh = trimesh.load(examples / 'Integration/trimesh/bulbasaur.STL')

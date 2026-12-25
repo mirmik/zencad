@@ -9,6 +9,7 @@ from pathlib import Path
 import platform
 import shutil
 import subprocess
+import sys
 
 
 def main():
@@ -21,13 +22,25 @@ def main():
         'source_revision': os.environ.get('ZENCAD_SOURCE_REVISION', 'unknown'),
         'python': platform.python_version(),
         'platform': platform.platform(),
-        'os_release': Path('/etc/os-release').read_text(),
+        'os_release': Path('/etc/os-release').read_text() if sys.platform == 'linux' else platform.version(),
         'distributions': {d.metadata['Name']: d.version for d in metadata.distributions()},
     }, indent=2) + '\n')
     shutil.copyfile(root / 'LICENSE.txt', bundle / 'LICENSE.txt')
     shutil.copyfile(root / 'tools/standalone/README.md', bundle / 'README.md')
     notices = bundle / 'licenses'
     notices.mkdir(exist_ok=True)
+    if sys.platform == 'linux':
+        collect_debian_notices(root, notices)
+    shutil.copytree(root / 'tools/standalone/licenses', notices / 'upstream', dirs_exist_ok=True)
+    freezer = metadata.distribution('pyinstaller')
+    for file in freezer.files or ():
+        if 'licenses' in file.parts:
+            destination = notices / 'PyInstaller' / file.name
+            destination.parent.mkdir(exist_ok=True)
+            shutil.copyfile(freezer.locate_file(file), destination)
+
+
+def collect_debian_notices(root, notices):
     shutil.copytree('/usr/share/common-licenses', notices / 'common', dirs_exist_ok=True)
     # Match only the system binaries actually copied by PyInstaller.
     entries = ast.literal_eval((root / 'build/standalone/__main__/COLLECT-00.toc').read_text())[0]
@@ -49,13 +62,6 @@ def main():
             ['dpkg-query', '-W', '-f=${Version}', package], text=True,
         )
     (notices / 'system-packages.json').write_text(json.dumps(system, indent=2) + '\n')
-    shutil.copytree(root / 'tools/standalone/licenses', notices / 'upstream', dirs_exist_ok=True)
-    freezer = metadata.distribution('pyinstaller')
-    for file in freezer.files or ():
-        if 'licenses' in file.parts:
-            destination = notices / 'PyInstaller' / file.name
-            destination.parent.mkdir(exist_ok=True)
-            shutil.copyfile(freezer.locate_file(file), destination)
 
 
 if __name__ == '__main__':
