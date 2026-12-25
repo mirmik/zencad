@@ -10,11 +10,14 @@ import zencad
 
 
 def main():
-    assert zencad.__version__ == "2.0.0"
     assert zencad.__version__ == importlib.metadata.version("zencad")
 
     checkout = os.environ.get("GITHUB_WORKSPACE")
     if checkout:
+        import tomllib  # The upgrade job runs on Python 3.12.
+
+        with (Path(checkout) / "pyproject.toml").open("rb") as stream:
+            assert zencad.__version__ == tomllib.load(stream)["project"]["version"]
         package_path = Path(zencad.__file__).resolve()
         assert not package_path.is_relative_to(Path(checkout).resolve())
 
@@ -41,7 +44,7 @@ def main():
         text = zencad.textshape("Upgrade", "Ubuntu Mono", 10)
         assert len(text.edges()) > 0
 
-    print("Upgrade from zencad 1.3.3 to 2.0.0 release candidate: OK")
+    print(f"Upgrade to the zencad {zencad.__version__} wheel: OK")
 
 
 if __name__ == "__main__":

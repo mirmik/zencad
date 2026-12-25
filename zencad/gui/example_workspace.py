@@ -29,7 +29,7 @@ class ExampleWorkspace:
                 prefix="zencad-examples-"
             )
             self._copy_root = (
-                Path(self._temporary_directory.name) / "examples"
+                Path(self._temporary_directory.name).resolve() / "examples"
             )
             try:
                 shutil.copytree(

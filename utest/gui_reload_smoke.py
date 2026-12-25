@@ -19,6 +19,7 @@ def main():
 
     application = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
 
+    import zencad
     from zencad.gui.mainwindow import MainWindow
     from zencad.gui.settingswdg import SettingsWidget
     from zencad.settings import Settings
@@ -80,10 +81,7 @@ def main():
         window.resize(800, 600)
         window.show()
         application.processEvents()
-        bundled_example = (
-            Path(__file__).parents[1]
-            / "zencad/examples/0.Base/helloworld.py"
-        )
+        bundled_example = Path(zencad.exampledir) / "0.Base/helloworld.py"
         bundled_contents = bundled_example.read_text(encoding="utf-8")
         recent_before = list(Settings.get(["memory", "recents"]) or [])
         example_action = next(
@@ -171,7 +169,7 @@ def main():
         ) as about_dialog:
             window.aboutAction()
         about_html = about_dialog.call_args.args[2]
-        assert "ZenCad version: 2.0.0" in about_html
+        assert f"ZenCad version: {zencad.__version__}" in about_html
         assert "2018-2021, 2026" in about_html
         settings_dialog = SettingsWidget()
         navigation_combo = settings_dialog.navigation_scheme_edit.combo
@@ -313,7 +311,8 @@ def main():
         def poll():
             generation = display.scene_presenter.committed_generation
             if state["phase"] == "reload":
-                if generation is None or generation == state["generation"]:
+                # The earlier example can already have committed a scene.
+                if generation is None or generation != state["target"]:
                     return
                 state["generation"] = generation
                 state["commits"] += 1
@@ -385,7 +384,7 @@ def main():
                         str(error_path), update_texteditor=False
                     )
                 else:
-                    window.open(str(script_path), update_texteditor=False)
+                    state["target"] = window.open(str(script_path), update_texteditor=False)
                 return
 
             status = window._generation_statuses.get(state["target"])
@@ -488,7 +487,7 @@ def main():
         timeout_timer.timeout.connect(fail_timeout)
         timeout_timer.start(60000)
 
-        window.open(str(script_path))
+        state["target"] = window.open(str(script_path))
         exit_code = application.exec()
         assert exit_code == 0, (
             "managed reload smoke timed out in phase {!r}; target status {!r}"

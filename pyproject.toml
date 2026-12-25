@@ -41,7 +41,8 @@ dependencies = [
 [project.optional-dependencies]
 gui = [
   "PyOpenGL",
-  "PyQt5>=5.15",
+  # 5.15.12 wheels fail to locate the Qt platform plugins (xcb and cocoa).
+  "PyQt5>=5.15,!=5.15.12",
   "PyQt5-sip",
 ]
 build = ["build>=1.2"]
