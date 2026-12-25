@@ -247,7 +247,12 @@ def _model_xml(
         shape,
         linear_deflection=linear_tolerance,
         angular_deflection=angular_tolerance,
+        # 3MF stores positions without shading normals. Splitting vertices at
+        # sharp creases would turn every face of a box into an open surface.
+        crease_angle=math.pi,
     )
+    if not mesh.triangles:
+        raise ValueError("3MF export requires at least one triangle")
     namespace = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"
     model = Element(
         "model",

@@ -1,3 +1,4 @@
+from collections import Counter
 import io
 from pathlib import Path
 import struct
@@ -148,6 +149,24 @@ class ExportFormatsTest(unittest.TestCase):
             for node in root.findall("m:metadata", namespace)
         }
         self.assertEqual(metadata["Designer"], "ZenCad")
+
+    def test_3mf_closed_solids_have_shared_oppositely_oriented_edges(self):
+        for shape in (zencad.box(5), zencad.cylinder(3, 5)):
+            with self.subTest(shape=shape):
+                stream = io.BytesIO()
+                zencad.export_3mf(shape, stream)
+                root = _model_root(stream.getvalue())
+                edges = Counter()
+                for triangle in root.findall(".//{*}triangle"):
+                    a, b, c = (int(triangle.get(key)) for key in ("v1", "v2", "v3"))
+                    edges.update(((a, b), (b, c), (c, a)))
+                self.assertTrue(edges)
+                for (start, end), count in edges.items():
+                    self.assertEqual(count, 1)
+                    self.assertEqual(edges[end, start], 1)
+
+        with self.assertRaisesRegex(ValueError, "triangle"):
+            zencad.export_3mf(zencad.segment((0, 0), (1, 0)), io.BytesIO())
 
     def test_failures_name_format_and_invalid_shapes_are_rejected(self):
         shape = zencad.box(1)
