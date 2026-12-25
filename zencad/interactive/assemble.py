@@ -1,3 +1,5 @@
+from copy import copy as _copy
+
 from zencad._native.transformable import Transformable
 from zencad.interactive.interactive_object import _display_transform
 from zencad._native.exttrans import nulltrans
@@ -124,6 +126,9 @@ class unit(Transformable, Displayable):
 
         for o in self.dispobjects:
             o.set_color(self.color)
+        # A managed scene uses separate logical references for the parts.
+        for view in self.views.difference(self.dispobjects):
+            view.set_color(self.color)
 
     def print_tree(self, tr=0):
         s = "\t" * tr + str(self)
@@ -168,24 +173,56 @@ class unit(Transformable, Displayable):
         return self
 
     def copy(self, deep=True):
-        parts = [obj.copy(bind_to_scene=False) for obj in self.dispobjects]
+        """Copy this assembly at its world placement, detached from its parent.
 
+        A shallow copy keeps the node's parts and a joint's output frame.
+        A deep copy also owns a separate tree of payloads and child joints.
+        """
+        copies = {}
+        result = self._copy_tree(deep, copies)
+        # Assemblies often keep named references to a joint, a payload several
+        # levels down, or an arrow. Redirect these after cloning the whole tree.
+        for node in copies.values():
+            if isinstance(node, unit):
+                for name, value in vars(node).items():
+                    if id(value) in copies:
+                        setattr(node, name, copies[id(value)])
+        for parent in self.parents_list():
+            result.location = parent.location * result.location
+        if self.scene is not None:
+            result.bind_to_scene(self.scene)
+        else:
+            result.location_update(view=False)
+        return result
+
+    def _copy_tree(self, deep, copies):
+        # Constructors of joint subclasses would create an extra output frame.
+        result = _copy(self)
+        copies[id(self)] = result
+        result.parent = None
+        result.location = _copy(self.location)
+        result.color = _copy(self.color)
+        result.scene = None
+        result.views = set()
+        result.childs = set()
+        result.shapes_holder = list(self.shapes_holder)
+        result.dispobjects = []
+        for part in self.dispobjects:
+            copied = part.copy()
+            copies[id(part)] = copied
+            result.dispobjects.append(copied)
+
+        if isinstance(self, kinematic_unit_one_axis):
+            result.axis = _copy(self.axis)
+            result.axmul = _copy(self.axmul)
         if deep:
-            parts = parts + [child.copy(deep=True) for child in self.childs]
-
-        cpy = unit(
-            parent=self.parent,
-            location=self.location,
-            parts=parts,
-            name=self.name
-        )
-
-        cpy.location_update()
-
-        if self.scene:
-            cpy.bind_scene(self.scene)
-
-        return cpy
+            for child in self.childs:
+                result.add_child(child._copy_tree(True, copies))
+        elif isinstance(self, kinematic_unit):
+            result.output = unit(
+                name=self.output.name, location=_copy(self.output.location), parent=result
+            )
+        return result
 
     def union_shape(self):
         """ Возвращает union от массива связанных с объектом shape."""

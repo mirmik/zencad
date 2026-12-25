@@ -24,6 +24,13 @@ class LineInteractiveObject(InteractiveObject):
         p2 = Geom_CartesianPoint(to_Pnt(self.p2))
         return AIS_Line(p1, p2)
 
+    def _copy_presentation(self):
+        result = LineInteractiveObject(self.p1, self.p2, self.width, self._color)
+        result.set_line_aspect(self.width, self.aspect_type)
+        if self.arrow_length is not None:
+            result.set_arrow_aspect(self.arrow_length)
+        return result
+
     def set_points(self, p1, p2):
         self.p1 = point3(p1)
         self.p2 = point3(p2)
@@ -34,6 +41,7 @@ class LineInteractiveObject(InteractiveObject):
 
     def set_line_aspect(self, width, aspect_type=Aspect_TOL_SOLID):
         self.width = width
+        self.aspect_type = aspect_type
 
         lineAspect = Prs3d_LineAspect(
             self._color.to_Quantity_Color(),

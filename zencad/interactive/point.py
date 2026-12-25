@@ -17,3 +17,6 @@ class PointInteractiveObject(InteractiveObject):
 
         self.point = point
         super().__init__(AIS_Point(point), color=color)
+
+    def _copy_presentation(self):
+        return PointInteractiveObject(Geom_CartesianPoint(self.point.Pnt()), self._color)

@@ -19,6 +19,7 @@ def main():
     from zencad.gui.display import DisplayWidget
     from zencad.gui.mainwindow import MainWindow
     import zencad
+    from zencad.assemble import unit
     from zencad.scene import Scene
     from OCP.RWStl import RWStl
     from zencad.runtime.scene_patch_protocol import SceneObjectPatch, ScenePatch
@@ -59,6 +60,19 @@ def main():
             mesh = RWStl.ReadFile_s(str(stl_path))
             xs = [mesh.Node(i).X() for i in range(1, mesh.NbNodes() + 1)]
             assert (min(xs), max(xs)) == (10, 20)
+        assembly = unit(parts=[zencad.box(1)], location=zencad.right(2))
+        scene.add(assembly)
+        clone = assembly.copy()
+        clone.relocate(zencad.up(5))
+        clone.set_color(1, 0, 0)
+        source, = assembly.dispobjects
+        copied, = clone.dispobjects
+        assert embedded.Context.IsDisplayed(copied.ais_object)
+        assert tuple(source.location().translation()) == (2, 0, 0)
+        assert tuple(copied.location().translation()) == (0, 0, 5)
+        copied.hide(True)
+        assert embedded.Context.IsDisplayed(source.ais_object)
+        assert not embedded.Context.IsDisplayed(copied.ais_object)
     finally:
         main_window.close()
         application.processEvents()

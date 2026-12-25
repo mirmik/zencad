@@ -26,6 +26,15 @@ logical scene objects. Existing `unit.relocate()`, rotators, spherical rotators,
 `location_update()` continue to propagate transforms to those objects. The
 runner creates no Qt window or AIS context.
 
+`unit.copy()` creates an independent assembly at the same world placement.
+The copy has no parent. Its parts have fresh presentations and its joints
+keep their coordinates and own their output frames. `copy(deep=False)`
+keeps only the node's parts and its own output frame, if present.
+
+Copying a unit already attached to a direct `Scene` adds the copy to that
+scene. In a managed script, call `display(copy_of_unit)` before `show()`
+to give it its own logical scene objects.
+
 Topology is fixed after the initial `show()`: callbacks may change existing
 object properties but may not add/remove shapes or replace their BREP payloads.
 

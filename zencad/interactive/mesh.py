@@ -49,6 +49,9 @@ class MeshInteractiveObject(InteractiveObject):
             border_color=default_border_color(),
         )
 
+    def _copy_presentation(self):
+        return MeshInteractiveObject(self.mesh, self._color, self.mesh_display_mode)
+
     def set_color(self, *args, **kwargs):
         super().set_color(*args, **kwargs)
         configure_mesh_presentation(

@@ -13,6 +13,9 @@ class ShapeInteractiveObject(InteractiveObject):
                          border_color=border_color,
                          wire_color=wire_color)
 
+    def _copy_presentation(self):
+        return ShapeInteractiveObject(self.shape, self._color)
+
     def boundbox(self):
         bbox = self.ais_object.BoundingBox()
         return BoundaryBox(bbox)

@@ -1,3 +1,5 @@
+from copy import copy
+
 from OCP.Aspect import Aspect_TOD_ABSOLUTE
 from OCP.TopLoc import TopLoc_Location
 
@@ -53,6 +55,21 @@ class InteractiveObject(Transformable, Displayable):
 
     def bind_to_scene(self, scene):
         scene.add_interactive_object(self)
+
+    def _copy_presentation(self):
+        raise NotImplementedError(f"{type(self).__name__} cannot copy its presentation")
+
+    def copy(self):
+        """Create a fresh AIS presentation without inheriting a viewer context."""
+        result = self._copy_presentation()
+        result.set_color(
+            copy(self._color),
+            border_color=copy(self._border_color),
+            wire_color=copy(self._wire_color),
+        )
+        result.relocate(copy(self.location()))
+        result.hide(self._hide)
+        return result
 
     def set_border_width(self, width):
         #drawer = self.ais_object.Attributes()

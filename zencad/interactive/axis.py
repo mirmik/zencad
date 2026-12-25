@@ -11,3 +11,6 @@ class AxisInteractiveObject(InteractiveObject):
         line.SetInfiniteState(True)
         super().__init__(line, color=color)
         line.Attributes().LineAspect().SetTypeOfLine(Aspect_TOL_DASH)
+
+    def _copy_presentation(self):
+        return AxisInteractiveObject(self.axis, self._color)
