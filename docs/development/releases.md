@@ -46,8 +46,17 @@ access for the publishing job. It uses no PyPI credentials.
 3. This creates a public release with the three tested archives and their
    checksums. The workflow reads the version from the build commit, checks
    the files and creates the tag at that commit, even if `master` has advanced.
-   It rejects existing tags. Leave tag creation to the workflow, since
-   pushing the tag yourself starts the combined publication below.
+   An existing tag must point to the exact build commit. The workflow never
+   moves a tag or replaces an existing release. Normally leave tag creation
+   to this workflow, since pushing a tag yourself starts the combined
+   publication below.
+
+If GitHub rejects tag creation with HTTP 403 after workflow files have changed
+since the build, a maintainer can create the tag at the verified build commit.
+For a GitHub-only release, cancel the combined **Release** run triggered by
+that push before publishing, then run **Publish GitHub release** with the
+original build ID. Check the [GitHub release API permissions](https://docs.github.com/en/rest/releases/releases#create-a-release)
+when diagnosing this error.
 
 ## One-time setup for automatic PyPI publication
 

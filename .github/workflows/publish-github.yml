@@ -84,9 +84,18 @@ jobs:
           files=("ZenCad-$VERSION-linux-x86_64.AppImage" "ZenCad-$VERSION-linux-x86_64.tar.gz" "ZenCad-$VERSION-windows-x86_64.zip")
           sha256sum "${files[@]}" | diff -u SHA256SUMS -
           tag="v$VERSION"
-          gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" \
-            | jq -e --arg ref "refs/tags/$tag" 'all(.[]; .ref != $ref)'
-          # The workflow token creates the tag without triggering the PyPI workflow.
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$SHA" \
+          repo="repos/$GITHUB_REPOSITORY"
+          exists=$(gh api "$repo/git/matching-refs/tags/$tag" \
+            | jq --arg ref "refs/tags/$tag" 'any(.[]; .ref == $ref)')
+          if [[ "$exists" == true ]]; then
+            # Resolve annotated and lightweight tags to the commit before publishing.
+            tagged=$(gh api "$repo/commits/refs/tags/$tag" --jq .sha)
+            [[ "$tagged" == "$SHA" ]] || { echo "::error::$tag points at $tagged, expected $SHA"; exit 1; }
+            target=(--verify-tag)
+          else
+            # The workflow token creates the tag without triggering the PyPI workflow.
+            target=(--target "$SHA")
+          fi
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" "${target[@]}" \
             --title "ZenCad $VERSION" --generate-notes --notes "$NOTES" \
             "${files[@]}" SHA256SUMS
