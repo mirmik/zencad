@@ -41,7 +41,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest, macos-15-intel]
+        # Keep macOS coverage on branches and PRs without blocking release tags on runner capacity.
+        os: ${{ fromJSON(github.ref_type == 'tag' && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest","windows-latest","macos-latest","macos-15-intel"]') }}
         python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
     runs-on: ${{ matrix.os }}
     steps:
@@ -103,7 +104,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest, macos-15-intel]
+        os: ${{ fromJSON(github.ref_type == 'tag' && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest","windows-latest","macos-latest","macos-15-intel"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
@@ -260,7 +261,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, macos-15-intel]
+        os: ${{ fromJSON(github.ref_type == 'tag' && '["windows-latest"]' || '["windows-latest","macos-latest","macos-15-intel"]') }}
         python-version: ["3.10", "3.14"]
     runs-on: ${{ matrix.os }}
     steps:

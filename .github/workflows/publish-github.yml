@@ -28,7 +28,7 @@ jobs:
       sha: ${{ steps.check.outputs.sha }}
       version: ${{ steps.check.outputs.version }}
     steps:
-      - name: Require a successful package matrix and standalone build at the same commit
+      - name: Require the Windows and Linux package checks and standalone build at the same commit
         id: check
         shell: bash
         env:
@@ -44,8 +44,14 @@ jobs:
               and .event == "workflow_dispatch" and .head_branch == "master"
               and .conclusion == "success") | .head_sha' run.json)
           [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
-          gh api "$repo/actions/workflows/python-package.yml/runs?event=push&branch=master&head_sha=$sha&status=success" \
-            | jq -e --arg sha "$sha" 'any(.workflow_runs[]; .head_sha == $sha and .conclusion == "success")'
+          ci=$(gh api "$repo/actions/workflows/python-package.yml/runs?event=push&branch=master&head_sha=$sha" \
+            | jq -er --arg sha "$sha" 'first(.workflow_runs[] | select(.head_sha == $sha) | .id)')
+          # macOS has no standalone asset. Its branch checks can finish separately.
+          gh api "$repo/actions/runs/$ci/jobs?per_page=100" | jq -e '
+            .total_count == (.jobs | length) and
+            any(.jobs[]; .name | startswith("headless-matrix (windows-")) and
+            any(.jobs[]; .name | startswith("headless-matrix (ubuntu-")) and
+            all(.jobs[]; .conclusion == "success" or any(.labels[]; startswith("macos-")))'
           version=$(gh api "$repo/contents/pyproject.toml?ref=$sha" -H 'Accept: application/vnd.github.raw+json' \
             | python3 -c 'import sys, tomllib; print(tomllib.load(sys.stdin.buffer)["project"]["version"])')
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]

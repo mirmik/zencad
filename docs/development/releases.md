@@ -10,7 +10,9 @@ When branch CI is already testing the same commit, use the optional
 `quick` checkbox or add `-f quick=true` to the command. This keeps both
 standalone builds, all archive tests, the wheel and sdist build, and the
 Linux package checks. The headless, upgrade and Windows/macOS GUI matrices
-run in branch CI. Tag pushes always run all three matrices before publishing.
+run in branch CI. Tag pushes run all three matrices for Linux and Windows.
+macOS checks continue separately on branches and pull requests. The Python
+package still supports macOS.
 
 The workflow checks version consistency and runs the same Python package
 matrix as branch CI. In parallel it builds standalone applications on
@@ -33,8 +35,9 @@ downloads. It requires Actions read access and repository contents write
 access for the publishing job. It uses no PyPI credentials.
 
 1. Run **Release** manually on `master` at the commit to publish.
-   The `quick` option is fine. Wait for both that run and the **Python package**
-   branch CI at the same commit to succeed.
+   The `quick` option is fine. Wait for the run and the Windows and Linux jobs
+   of **Python package** at the same commit to succeed. The standalone release
+   can proceed while macOS runners are queued.
 2. Copy the numeric ID from the Release run URL. Select **Publish GitHub
    release** on `master` and enter the ID and optional release notes.
    The equivalent CLI command is
