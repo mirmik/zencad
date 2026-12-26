@@ -1,0 +1,86 @@
+name: Publish GitHub release
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful manual Release run ID on master
+        type: string
+        required: true
+      notes:
+        description: Optional Markdown to prepend to the generated release notes
+        type: string
+        required: false
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: publish-github-${{ inputs.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  source:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.check.outputs.sha }}
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - name: Require a successful package matrix and standalone build at the same commit
+        id: check
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          [[ "$RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          repo="repos/$GITHUB_REPOSITORY"
+          gh api "$repo/actions/runs/$RUN_ID" > run.json
+          sha=$(jq -er --arg repo "$GITHUB_REPOSITORY" '
+            select(.path == ".github/workflows/release.yml"
+              and .head_repository.full_name == $repo
+              and .event == "workflow_dispatch" and .head_branch == "master"
+              and .conclusion == "success") | .head_sha' run.json)
+          [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+          gh api "$repo/actions/workflows/python-package.yml/runs?event=push&branch=master&head_sha=$sha&status=success" \
+            | jq -e --arg sha "$sha" 'any(.workflow_runs[]; .head_sha == $sha and .conclusion == "success")'
+          version=$(gh api "$repo/contents/pyproject.toml?ref=$sha" -H 'Accept: application/vnd.github.raw+json' \
+            | python3 -c 'import sys, tomllib; print(tomllib.load(sys.stdin.buffer)["project"]["version"])')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: source
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run_id }}
+          pattern: standalone-*
+          merge-multiple: true
+          path: release
+      - name: Verify the exact files and create the release at the build commit
+        working-directory: release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.source.outputs.sha }}
+          VERSION: ${{ needs.source.outputs.version }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          files=("ZenCad-$VERSION-linux-x86_64.AppImage" "ZenCad-$VERSION-linux-x86_64.tar.gz" "ZenCad-$VERSION-windows-x86_64.zip")
+          sha256sum "${files[@]}" | diff -u SHA256SUMS -
+          tag="v$VERSION"
+          gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" \
+            | jq -e --arg ref "refs/tags/$tag" 'all(.[]; .ref != $ref)'
+          # The workflow token creates the tag without triggering the PyPI workflow.
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$SHA" \
+            --title "ZenCad $VERSION" --generate-notes --notes "$NOTES" \
+            "${files[@]}" SHA256SUMS

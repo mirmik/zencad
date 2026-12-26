@@ -26,7 +26,27 @@ distribution are in `zencad-distributions`. Extract `standalone-linux`,
 See the [standalone instructions](../../tools/standalone/README.md) for
 local build and test commands.
 
-## One-time setup
+## Publish only on GitHub
+
+Use this route if PyPI already has the version or you only want standalone
+downloads. It requires Actions read access and repository contents write
+access for the publishing job. It uses no PyPI credentials.
+
+1. Run **Release** manually on `master` at the commit to publish.
+   The `quick` option is fine. Wait for both that run and the **Python package**
+   branch CI at the same commit to succeed.
+2. Copy the numeric ID from the Release run URL. Select **Publish GitHub
+   release** on `master` and enter the ID and optional release notes.
+   The equivalent CLI command is
+   `gh workflow run publish-github.yml --ref master -f run_id=RUN_ID -F notes=@notes.md`.
+   Omit the notes argument to use only generated notes.
+3. This creates a public release with the three tested archives and their
+   checksums. The workflow reads the version from the build commit, checks
+   the files and creates the tag at that commit, even if `master` has advanced.
+   It rejects existing tags. Leave tag creation to the workflow, since
+   pushing the tag yourself starts the combined publication below.
+
+## One-time setup for automatic PyPI publication
 
 1. Create a GitHub Actions environment named `pypi`. Restrict it to release
    tags and configure reviewers as appropriate. Limit who can create or
@@ -38,7 +58,7 @@ local build and test commands.
 3. Allow the GitHub release job to request `contents: write`. Only the two
    publishing jobs request elevated permissions.
 
-## Publish a stable version
+## Publish to PyPI and GitHub together
 
 1. Set the same new `X.Y.Z` in `pyproject.toml` and `zencad/version.py`.
    Keep the upgrade smoke baseline in `python-package.yml` at the previous
